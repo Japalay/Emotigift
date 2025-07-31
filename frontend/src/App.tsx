@@ -94,10 +94,8 @@ function App() {
       setCurrentStep('完了！');
       setProgress(100);
       
-      // 少し待ってから結果を表示
-      setTimeout(() => {
-        setResult(response.data);
-      }, 300);
+      // 結果を即座に設定し、プログレスバーも保持
+      setResult(response.data);
     } catch (err: any) {
       // エラー時もタイマーをクリア
       if (progressInterval) clearInterval(progressInterval);
@@ -112,8 +110,11 @@ function App() {
       }
     } finally {
       setLoading(false);
-      setProgress(0);
-      setCurrentStep('');
+      // 成功時はプログレスバーを保持し、エラー時のみリセット
+      if (!result) {
+        setProgress(0);
+        setCurrentStep('');
+      }
     }
   };
 
@@ -176,7 +177,7 @@ function App() {
             </button>
           </form>
 
-          {loading && (
+          {(loading || (result && progress > 0)) && (
             <div className="progress-container">
               <div className="progress-bar">
                 <div 

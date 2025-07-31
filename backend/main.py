@@ -397,7 +397,7 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
         # JSON解析エラーまたはその他のエラーの場合
         print(f"AI generation error, using fallback: {str(e)}")
         
-    except json.JSONDecodeError:
+        # フォールバック処理
         fallback_result = {
             "user_profile": {
                 "interests": ["オンラインコミュニティ", "情報収集", "趣味探索"],
@@ -435,7 +435,49 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
             gift["amazon_link"] = generate_amazon_search_url(search_keywords)
         
         return fallback_result
+        
+    except json.JSONDecodeError as e:
+        print(f"JSON decode error, using fallback: {str(e)}")
+        # 上記と同じフォールバック処理
+        fallback_result = {
+            "user_profile": {
+                "interests": ["オンラインコミュニティ", "情報収集", "趣味探索"],
+                "personality_traits": ["社交的", "好奇心旺盛", "情報感度が高い"],
+                "values": ["つながり", "学び", "共有"]
+            },
+            "gift_recommendations": [
+                {
+                    "name": "お気に入りジャンルの専門書",
+                    "reason": "Reddit投稿から知的好奇心の高さが伺えるため、興味のある分野を深く学べる良質な書籍がおすすめです",
+                    "category": "書籍・学習"
+                },
+                {
+                    "name": "体験型ワークショップチケット", 
+                    "reason": "新しいことへの興味関心が強く、実際に体験することで学びを深めたいタイプだと分析されました",
+                    "category": "体験・レジャー"
+                },
+                {
+                    "name": "高品質なコーヒーセット",
+                    "reason": "オンライン活動が多い方には、リラックスタイムを充実させる上質なコーヒータイムがぴったりです",
+                    "category": "ライフスタイル"
+                }
+            ]
+        }
+        
+        # フォールバック回答にもAmazonリンクを追加
+        for gift in fallback_result["gift_recommendations"]:
+            amazon_keywords = {
+                "お気に入りジャンルの専門書": "専門書",
+                "体験型ワークショップチケット": "体験ギフト",
+                "高品質なコーヒーセット": "コーヒー豆"
+            }
+            search_keywords = amazon_keywords.get(gift["name"], gift["name"])
+            gift["amazon_link"] = generate_amazon_search_url(search_keywords)
+        
+        return fallback_result
+        
     except Exception as e:
+        print(f"Unexpected error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"AI generation error: {str(e)}")
 
 if __name__ == "__main__":
