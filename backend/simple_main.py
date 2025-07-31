@@ -5,7 +5,12 @@ import google.generativeai as genai
 from urllib.parse import urlparse, parse_qs
 import os
 
-genai.configure(api_key="AIzaSyBJQgmQOnq_VL7c2v3fV8Xh-2bgE1HOSww")
+# Configure Gemini API
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    raise ValueError("GEMINI_API_KEY environment variable is not set")
+
+genai.configure(api_key=api_key)
 
 class CORSRequestHandler(BaseHTTPRequestHandler):
     def end_headers(self):

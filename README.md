@@ -19,7 +19,17 @@ cd emotigift
 ### 2. バックエンドの設定
 ```bash
 cd backend
+
+# 仮想環境の作成（推奨）
+python -m venv venv
+source venv/bin/activate  # Windowsの場合: venv\Scripts\activate
+
+# 依存関係のインストール
 pip install -r requirements.txt
+
+# 環境変数の設定
+cp .env.example .env
+# .envファイルを編集して、GEMINI_API_KEYを設定してください
 ```
 
 ### 3. フロントエンドの設定
@@ -30,14 +40,28 @@ npm install
 
 ## 起動方法
 
-### 1. バックエンドサーバーの起動
+### 方法1: Docker Composeを使用（推奨）
+```bash
+# プロジェクトルートで
+cp .env.example .env
+# .envファイルを編集してGEMINI_API_KEYを設定
+
+docker-compose up -d
+```
+- フロントエンド: http://localhost:3000
+- バックエンド: http://localhost:8000
+
+### 方法2: 手動起動
+
+#### 1. バックエンドサーバーの起動
 ```bash
 cd backend
+source venv/bin/activate  # 仮想環境を有効化
 uvicorn main:app --reload
 ```
 バックエンドは http://localhost:8000 で起動します。
 
-### 2. フロントエンドの起動
+#### 2. フロントエンドの起動
 新しいターミナルを開いて：
 ```bash
 cd frontend
@@ -60,11 +84,33 @@ npm start
   - ユーザーの興味・関心の分析結果
   - おすすめギフトのリスト
 
+## プロジェクト構成
+
+```
+emotigift/
+├── backend/               # バックエンドAPI (FastAPI)
+│   ├── main.py           # メインアプリケーション
+│   ├── requirements.txt   # Python依存関係
+│   ├── Dockerfile        # Dockerコンテナ設定
+│   ├── .env              # 環境変数（.gitignore対象）
+│   └── .env.example      # 環境変数のテンプレート
+├── frontend/             # フロントエンド (React)
+│   ├── src/              # ソースコード
+│   ├── public/           # 静的ファイル
+│   ├── package.json      # Node.js依存関係
+│   ├── tsconfig.json     # TypeScript設定
+│   └── Dockerfile        # Dockerコンテナ設定
+├── docker-compose.yml    # Docker Compose設定
+├── .gitignore           # Git除外設定
+├── .env.example         # プロジェクト全体の環境変数テンプレート
+└── README.md            # このファイル
+
 ## 技術スタック
 - **バックエンド**: FastAPI (Python)
 - **フロントエンド**: React + TypeScript
 - **スタイリング**: Tailwind CSS
-- **AI分析**: OpenAI API
+- **AI分析**: Google Gemini API
+- **コンテナ化**: Docker & Docker Compose
 
 ## トラブルシューティング
 - ポート8000または3000が既に使用されている場合は、他のアプリケーションを終了してください

@@ -19,7 +19,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY", "AIzaSyBJQgmQOnq_VL7c2v3fV8Xh-2bgE1HOSww"))
+# Configure Gemini API
+api_key = os.getenv("GEMINI_API_KEY")
+if not api_key:
+    raise ValueError("GEMINI_API_KEY environment variable is not set. Please check your .env file.")
+
+genai.configure(api_key=api_key)
 
 @app.get("/")
 async def root():
