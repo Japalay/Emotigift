@@ -49,13 +49,98 @@ if not api_key:
 
 genai.configure(api_key=api_key)
 
+def optimize_search_keywords(gift_name: str) -> str:
+    """
+    ギフト名を実際に購入可能なAmazon検索キーワードに最適化する
+    """
+    # 体験型・サービス型のキーワードマッピング
+    experience_mappings = {
+        "体験": "体験ギフト",
+        "ワークショップ": "体験ギフト ワークショップ",
+        "教室": "体験ギフト 教室",
+        "レッスン": "体験ギフト レッスン", 
+        "制作体験": "手作りキット",
+        "オリジナルグッズ制作": "オリジナルグッズ 作成キット",
+        "カスタマイズ": "カスタマイズ グッズ",
+        "パーソナライズ": "名入れ グッズ",
+        "チケット": "ギフトチケット",
+        "コース": "体験ギフト",
+    }
+    
+    # カテゴリ別キーワード変換
+    category_mappings = {
+        # テック・ガジェット
+        "プログラミング": "プログラミング 本",
+        "コーディング": "プログラミング 学習",
+        "開発": "開発者 グッズ",
+        "AI": "AI 本",
+        "機械学習": "機械学習 本",
+        
+        # 趣味・エンタメ  
+        "アニメ": "アニメ グッズ",
+        "漫画": "漫画 全巻セット",
+        "ゲーム": "ゲーム",
+        "フィギュア": "フィギュア",
+        "コスプレ": "コスプレ 衣装",
+        
+        # スポーツ・アウトドア
+        "ランニング": "ランニング ウェア",
+        "筋トレ": "筋トレ グッズ",
+        "ヨガ": "ヨガマット",
+        "キャンプ": "キャンプ用品",
+        "登山": "登山 グッズ",
+        
+        # アート・クリエイティブ
+        "絵画": "絵の具セット",
+        "写真": "カメラ アクセサリー",
+        "音楽": "楽器 アクセサリー",
+        "ハンドメイド": "手芸用品",
+        
+        # ライフスタイル
+        "コーヒー": "コーヒー豆",
+        "紅茶": "紅茶 ティーバッグ",
+        "料理": "調理器具",
+        "読書": "ブックスタンド",
+        "瞑想": "瞑想 クッション",
+    }
+    
+    # 元のギフト名を小文字で処理
+    gift_lower = gift_name.lower()
+    optimized_keywords = gift_name
+    
+    # 体験型キーワードの変換
+    for experience_key, replacement in experience_mappings.items():
+        if experience_key in gift_lower:
+            optimized_keywords = replacement
+            break
+    
+    # カテゴリ別キーワードの変換（体験型でない場合）
+    if optimized_keywords == gift_name:
+        for category_key, replacement in category_mappings.items():
+            if category_key in gift_lower:
+                optimized_keywords = replacement
+                break
+    
+    # 長すぎる説明文を簡潔に
+    if len(optimized_keywords) > 30:
+        # 最初の重要なキーワードを抽出
+        words = optimized_keywords.split()[:3]
+        optimized_keywords = " ".join(words)
+    
+    return optimized_keywords
+
 def generate_amazon_search_url(gift_name: str) -> str:
     """
-    ギフト名からAmazon検索URLを生成する
+    ギフト名からAmazon検索URLを生成する（最適化されたキーワードを使用）
     """
+    # キーワードを最適化
+    optimized_keywords = optimize_search_keywords(gift_name)
+    
     # URLエンコードしてAmazon検索URLを作成
-    encoded_name = urllib.parse.quote(gift_name)
-    amazon_url = f"https://www.amazon.co.jp/s?k={encoded_name}&__mk_ja_JP=%E3%82%AB%E3%82%BF%E3%82%AB%E3%83%8A&ref=nb_sb_noss"
+    encoded_keywords = urllib.parse.quote(optimized_keywords)
+    amazon_url = f"https://www.amazon.co.jp/s?k={encoded_keywords}&__mk_ja_JP=%E3%82%AB%E3%82%BF%E3%82%AB%E3%83%8A&ref=nb_sb_noss"
+    
+    print(f"🔍 Amazon search optimization: '{gift_name}' → '{optimized_keywords}'")
     return amazon_url
 
 @app.get("/")
@@ -90,7 +175,16 @@ async def fetch_reddit_posts(username: str) -> str:
         response = requests.get(url, headers=headers)
         response.raise_for_status()
         
-        data = response.json()
+        # Check if response is JSON
+        try:
+            data = response.json()
+        except ValueError:
+            # If we can't parse JSON, Reddit likely returned HTML
+            print(f"⚠️ Reddit returned HTML instead of JSON. Response content type: {response.headers.get('content-type', 'unknown')}")
+            print(f"Response status: {response.status_code}")
+            print(f"Response length: {len(response.text)}")
+            raise HTTPException(status_code=503, detail="Reddit API is not accessible. The service may be temporarily unavailable or blocking automated requests.")
+        
         posts = data.get('data', {}).get('children', [])
         
         # 投稿を品質でソートし、上位のみを選択
@@ -171,7 +265,11 @@ async def fetch_reddit_posts(username: str) -> str:
         return result_text
         
     except requests.exceptions.RequestException as e:
-        raise HTTPException(status_code=404, detail=f"Could not fetch Reddit data: {str(e)}")
+        print(f"❌ Request error: {str(e)}")
+        raise HTTPException(status_code=503, detail="Reddit service is currently unavailable. Please try again later.")
+    except Exception as e:
+        print(f"❌ Unexpected error: {str(e)}")
+        raise HTTPException(status_code=500, detail="An unexpected error occurred while fetching Reddit data.")
 
 async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     global last_request_time, daily_request_count, daily_reset_time
@@ -187,10 +285,10 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     if daily_request_count >= 1200:
         raise HTTPException(status_code=429, detail="Daily API limit reached. Please try again tomorrow.")
     
-    # 分間制限チェック（1分間15リクエスト制限、安全のため12リクエストに設定）
+    # 分間制限チェック（1分間15リクエスト制限、安全のため13リクエストに設定）
     if last_request_time:
         time_since_last = (now - last_request_time).total_seconds()
-        min_interval = 60 / 12  # 5秒間隔で安全確保
+        min_interval = 60 / 13  # 約4.6秒間隔で安全確保
         if time_since_last < min_interval:
             wait_time = min_interval - time_since_last
             print(f"⏱️ Rate limit protection: waiting {wait_time:.1f} seconds")
@@ -198,8 +296,8 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     
     model = genai.GenerativeModel('gemini-1.5-flash')
     
-    # レート制限対策: リクエスト間隔を制御
-    rate_limit_delay = float(os.getenv("GEMINI_RATE_LIMIT_DELAY", "5"))
+    # レート制限対策: リクエスト間隔を制御（バランス重視：速度と安全性の最適化）
+    rate_limit_delay = float(os.getenv("GEMINI_RATE_LIMIT_DELAY", "3"))
     await asyncio.sleep(rate_limit_delay)
     
     # リクエスト時刻を記録
@@ -226,22 +324,32 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
             {{
                 "name": "プレゼント名1",
                 "reason": "この投稿内容から分析した理由で、なぜこのプレゼントがその人にぴったりなのかを日本語で説明",
-                "category": "カテゴリー（例：テクノロジー、書籍、体験、ホビー、ライフスタイルなど）"
+                "category": "カテゴリー（例：テクノロジー、書籍、体験、ホビー、ライフスタイルなど）",
+                "amazon_keywords": "Amazon検索で実際に商品が見つかる検索キーワード（日本語、3-5語程度）"
             }},
             {{
                 "name": "プレゼント名2", 
                 "reason": "この投稿内容から分析した理由で、なぜこのプレゼントがその人にぴったりなのかを日本語で説明",
-                "category": "カテゴリー"
+                "category": "カテゴリー",
+                "amazon_keywords": "Amazon検索で実際に商品が見つかる検索キーワード（日本語、3-5語程度）"
             }},
             {{
                 "name": "プレゼント名3",
                 "reason": "この投稿内容から分析した理由で、なぜこのプレゼントがその人にぴったりなのかを日本語で説明", 
-                "category": "カテゴリー"
+                "category": "カテゴリー",
+                "amazon_keywords": "Amazon検索で実際に商品が見つかる検索キーワード（日本語、3-5語程度）"
             }}
         ]
     }}
     
-    注意：回答は必ず日本語で、親近感のある自然な表現を使用してください。
+    重要な注意事項：
+    1. 回答は必ず日本語で、親近感のある自然な表現を使用してください
+    2. amazon_keywordsは実際にAmazonで商品が見つかる具体的なキーワードにしてください
+       例：
+       - 「オリジナルグッズ制作体験」→「手作りキット」
+       - 「プログラミング学習コース」→「プログラミング 本」
+       - 「お気に入りキャラクターのフィギュア」→「フィギュア アニメ」
+    3. 体験型のギフトの場合は「体験ギフト」「ギフトチケット」などの購入可能な形に変換してください
     """
     
     try:
@@ -257,7 +365,9 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
         
         # 各ギフト提案にAmazon検索リンクを追加
         for gift in result.get("gift_recommendations", []):
-            gift["amazon_link"] = generate_amazon_search_url(gift["name"])
+            # AIが生成したamazon_keywordsを優先使用、なければフォールバック
+            search_keywords = gift.get("amazon_keywords", gift["name"])
+            gift["amazon_link"] = generate_amazon_search_url(search_keywords)
         
         return result
         
@@ -277,7 +387,8 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
                 
                 # 再試行成功時もAmazonリンクを追加
                 for gift in result.get("gift_recommendations", []):
-                    gift["amazon_link"] = generate_amazon_search_url(gift["name"])
+                    search_keywords = gift.get("amazon_keywords", gift["name"])
+                    gift["amazon_link"] = generate_amazon_search_url(search_keywords)
                 
                 return result
             except:
@@ -312,9 +423,16 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
             ]
         }
         
-        # フォールバック回答にもAmazonリンクを追加
+        # フォールバック回答にもAmazonリンクを追加（最適化されたキーワードを使用）
         for gift in fallback_result["gift_recommendations"]:
-            gift["amazon_link"] = generate_amazon_search_url(gift["name"])
+            # フォールバック用の最適化されたキーワードを手動設定
+            amazon_keywords = {
+                "お気に入りジャンルの専門書": "専門書",
+                "体験型ワークショップチケット": "体験ギフト",
+                "高品質なコーヒーセット": "コーヒー豆"
+            }
+            search_keywords = amazon_keywords.get(gift["name"], gift["name"])
+            gift["amazon_link"] = generate_amazon_search_url(search_keywords)
         
         return fallback_result
     except Exception as e:

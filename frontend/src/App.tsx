@@ -50,36 +50,36 @@ function App() {
       setCurrentStep('Redditの投稿データを取得中...');
       setProgress(15);
       
-      // 段階的な進捗更新を設定（実際の処理時間に合わせて調整）
+      // 段階的な進捗更新を設定（最適化された処理時間に合わせて調整）
       progressInterval = setInterval(() => {
         setProgress(prev => {
           if (prev < 85) {
-            return prev + 2; // より緩やかに進捗
+            return prev + 3; // 適度なペースで進捗
           }
           return prev;
         });
-      }, 800); // 少し長めの間隔
+      }, 600); // 最適化されたタイミング
       
-      // ステップ更新のタイマー（実際のAPI処理時間を考慮）
+      // ステップ更新のタイマー（最適化されたAPI処理時間3秒に対応）
       step1Timer = setTimeout(() => {
         setCurrentStep('投稿内容を整理中...');
-      }, 2000);
+      }, 1500);
       
       step2Timer = setTimeout(() => {
         setCurrentStep('品質の高い投稿を選別中...');
-      }, 4000);
+      }, 3000);
       
       step3Timer = setTimeout(() => {
         setCurrentStep('AIが興味・関心を分析中...');
-      }, 6000);
+      }, 4500);
       
       step4Timer = setTimeout(() => {
         setCurrentStep('性格・価値観を解析中...');
-      }, 8000);
+      }, 6000);
       
       step5Timer = setTimeout(() => {
         setCurrentStep('最適なギフトを選定中...');
-      }, 12000);
+      }, 8000);
       
       // 実際のAPIリクエスト
       const response = await axios.get(`http://localhost:8000/analyze?id=${redditId}`);
