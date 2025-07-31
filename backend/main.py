@@ -307,61 +307,96 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     print(f"🔢 API Request #{daily_request_count} (Daily limit: 1200)")
     
     prompt = f"""
-    以下のRedditユーザー「{username}」の投稿内容を分析し、その人の興味・関心、性格、価値観を把握して、
-    心のこもった誕生日プレゼントを3つ提案してください。
+    あなたは優秀なプレゼント選びの専門家です。以下のRedditユーザー「{username}」の投稿内容を詳細に分析し、
+    その人だけの個性と特徴を深く理解して、本当に驚いてもらえる誕生日プレゼントを3つ提案してください。
     
     Reddit投稿データ:
     {posts}
     
-    以下のJSON形式で回答してください。すべて日本語で記述し、具体的で親しみやすい表現を使ってください：
+    **分析の重要なポイント:**
+    1. 投稿している特定のサブレディット（コミュニティ）から、その人の実際の趣味・専門分野を特定する
+    2. 投稿の文体・トーン・内容から、その人独特の性格や価値観を読み取る  
+    3. 投稿で言及している具体的な商品・ブランド・活動・場所などの固有名詞に注目する
+    4. その人が抱えている課題や悩み、目標や憧れを投稿から推測する
+    5. コメントの内容から、人との関わり方や社会性を分析する
+    
+    **避けるべき汎用的な分析:**
+    - 「オンラインが好き」「情報収集」「コミュニティ活動」等のReddit利用者なら誰でも当てはまる分析
+    - 「高性能パソコン」「ヘッドフォン」「書籍」等のネットユーザーなら欲しそうな汎用商品
+    - 表面的な分析による、誰にでも当てはまりそうなプレゼント
+    
+    以下のJSON形式で回答してください：
     {{
         "user_profile": {{
-            "interests": ["興味・関心1", "興味・関心2", "興味・関心3"],
-            "personality_traits": ["性格特性1", "性格特性2", "性格特性3"],
-            "values": ["価値観1", "価値観2"]
+            "interests": ["この人特有の具体的な興味1", "投稿から読み取れる専門分野2", "個人的な趣味・嗜好3"],
+            "personality_traits": ["投稿の文体から読み取れる性格1", "コメントから見える人柄2", "特徴的な思考パターン3"],
+            "values": ["投稿から見える価値観1", "大切にしていること2"]
         }},
         "gift_recommendations": [
             {{
-                "name": "プレゼント名1",
-                "reason": "この投稿内容から分析した理由で、なぜこのプレゼントがその人にぴったりなのかを日本語で説明",
-                "category": "カテゴリー（例：テクノロジー、書籍、体験、ホビー、ライフスタイルなど）",
-                "amazon_keywords": "Amazon検索で実際に商品が見つかる検索キーワード（日本語、3-5語程度）"
+                "name": "その人の投稿内容から導き出された非常に具体的なプレゼント名1",
+                "reason": "投稿の●●というコメントから、この人は○○に興味があることが分かる。特に△△について言及していることから、□□のようなプレゼントが喜ばれる理由を具体的に説明",
+                "category": "カテゴリー",
+                "amazon_keywords": "実際に購入可能な具体的検索キーワード"
             }},
             {{
-                "name": "プレゼント名2", 
-                "reason": "この投稿内容から分析した理由で、なぜこのプレゼントがその人にぴったりなのかを日本語で説明",
-                "category": "カテゴリー",
-                "amazon_keywords": "Amazon検索で実際に商品が見つかる検索キーワード（日本語、3-5語程度）"
+                "name": "その人の特定の投稿や関心事から導き出されたプレゼント名2",
+                "reason": "r/○○サブレディットでの投稿から、この人は△△の専門知識があり、□□に課題を感じていることが読み取れる。そのため××のようなプレゼントが最適な理由",
+                "category": "カテゴリー", 
+                "amazon_keywords": "実際に購入可能な具体的検索キーワード"
             }},
             {{
-                "name": "プレゼント名3",
-                "reason": "この投稿内容から分析した理由で、なぜこのプレゼントがその人にぴったりなのかを日本語で説明", 
+                "name": "その人の価値観や悩みから導き出された意外性のあるプレゼント名3",
+                "reason": "投稿全体のトーンから、この人は○○を重視し、△△に対する独特な見解を持っている。□□という投稿から××への関心も伺えるため、意外だが的確なプレゼント",
                 "category": "カテゴリー",
-                "amazon_keywords": "Amazon検索で実際に商品が見つかる検索キーワード（日本語、3-5語程度）"
+                "amazon_keywords": "実際に購入可能な具体的検索キーワード"  
             }}
         ]
     }}
     
-    重要な注意事項：
-    1. 回答は必ず日本語で、親近感のある自然な表現を使用してください
-    2. amazon_keywordsは実際にAmazonで商品が見つかる具体的なキーワードにしてください
-       例：
-       - 「オリジナルグッズ制作体験」→「手作りキット」
-       - 「プログラミング学習コース」→「プログラミング 本」
-       - 「お気に入りキャラクターのフィギュア」→「フィギュア アニメ」
-    3. 体験型のギフトの場合は「体験ギフト」「ギフトチケット」などの購入可能な形に変換してください
+    **最重要事項:**
+    - 必ず投稿の具体的な内容を根拠として、その人だけに当てはまる分析をしてください
+    - サブレディット名、投稿タイトル、具体的なコメント内容を根拠として活用してください
+    - 「Redditユーザーだから」「ネットが好きだから」等の理由は絶対に使わないでください
+    - その人が実際に投稿で言及している具体的な事柄を必ず分析に含めてください
+    
+    **Amazon検索キーワードの重要な指示:**
+    - プレゼント名が抽象的でも、amazon_keywordsは必ず「実際にAmazonで購入できる商品」として検索可能なキーワードにしてください
+    - 以下の変換例を参考にしてください：
+      × 「創作活動支援ツール」→ ○ 「ペンタブレット」「液タブ」
+      × 「プログラミング学習環境」→ ○ 「プログラミング本」「入門書」
+      × 「アウトドア体験ギフト」→ ○ 「キャンプ用品」「登山グッズ」  
+      × 「クリエイティブワークスペース」→ ○ 「デスクライト LED」「モニターアーム」
+      × 「健康管理システム」→ ○ 「スマートウォッチ」「体重計」
+      × 「音楽制作環境」→ ○ 「オーディオインターフェース」「モニターヘッドホン」
+    - 特定のブランドや型番が投稿で言及されている場合は、それを優先的に使用してください
+    - 「○○用品」「○○グッズ」「○○セット」といった具体的なカテゴリ名を含めてください
+    - 3-5語程度で、実際にAmazonの検索欄に入力して商品が見つかるキーワードにしてください
     """
     
     try:
+        print(f"🤖 Sending request to Gemini API...")
         response = model.generate_content(prompt)
+        print(f"✅ Received response from Gemini API")
+        
+        if not response or not hasattr(response, 'text'):
+            print(f"❌ Invalid response from Gemini API: {response}")
+            raise Exception("Invalid response from Gemini API")
         
         response_text = response.text.strip()
+        print(f"📝 Raw response length: {len(response_text)} characters")
+        print(f"📝 Raw response start: {response_text[:200]}...")
+        
         if response_text.startswith("```json"):
             response_text = response_text[7:]
         if response_text.endswith("```"):
             response_text = response_text[:-3]
         
+        print(f"🔧 Cleaned response length: {len(response_text)} characters")
+        
         result = json.loads(response_text)
+        print(f"✅ Successfully parsed JSON response")
+        print(f"📊 Response keys: {list(result.keys())}")
         
         # 各ギフト提案にAmazon検索リンクを追加
         for gift in result.get("gift_recommendations", []):
@@ -369,6 +404,7 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
             search_keywords = gift.get("amazon_keywords", gift["name"])
             gift["amazon_link"] = generate_amazon_search_url(search_keywords)
         
+        print(f"🎁 Generated {len(result.get('gift_recommendations', []))} recommendations")
         return result
         
     except Exception as e:
