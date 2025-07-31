@@ -52,82 +52,24 @@ genai.configure(api_key=api_key)
 def optimize_search_keywords(gift_name: str) -> str:
     """
     ギフト名を実際に購入可能なAmazon検索キーワードに最適化する
+    （最小限の調整のみ行い、AIの提案を最大限尊重）
     """
-    # 体験型・サービス型のキーワードマッピング
-    experience_mappings = {
-        "体験": "体験ギフト",
-        "ワークショップ": "体験ギフト ワークショップ",
-        "教室": "体験ギフト 教室",
-        "レッスン": "体験ギフト レッスン", 
-        "制作体験": "手作りキット",
-        "オリジナルグッズ制作": "オリジナルグッズ 作成キット",
-        "カスタマイズ": "カスタマイズ グッズ",
-        "パーソナライズ": "名入れ グッズ",
-        "チケット": "ギフトチケット",
-        "コース": "体験ギフト",
-    }
-    
-    # カテゴリ別キーワード変換
-    category_mappings = {
-        # テック・ガジェット
-        "プログラミング": "プログラミング 本",
-        "コーディング": "プログラミング 学習",
-        "開発": "開発者 グッズ",
-        "AI": "AI 本",
-        "機械学習": "機械学習 本",
-        
-        # 趣味・エンタメ  
-        "アニメ": "アニメ グッズ",
-        "漫画": "漫画 全巻セット",
-        "ゲーム": "ゲーム",
-        "フィギュア": "フィギュア",
-        "コスプレ": "コスプレ 衣装",
-        
-        # スポーツ・アウトドア
-        "ランニング": "ランニング ウェア",
-        "筋トレ": "筋トレ グッズ",
-        "ヨガ": "ヨガマット",
-        "キャンプ": "キャンプ用品",
-        "登山": "登山 グッズ",
-        
-        # アート・クリエイティブ
-        "絵画": "絵の具セット",
-        "写真": "カメラ アクセサリー",
-        "音楽": "楽器 アクセサリー",
-        "ハンドメイド": "手芸用品",
-        
-        # ライフスタイル
-        "コーヒー": "コーヒー豆",
-        "紅茶": "紅茶 ティーバッグ",
-        "料理": "調理器具",
-        "読書": "ブックスタンド",
-        "瞑想": "瞑想 クッション",
-    }
-    
-    # 元のギフト名を小文字で処理
-    gift_lower = gift_name.lower()
+    # 基本的にはAIの提案をそのまま使用
     optimized_keywords = gift_name
     
-    # 体験型キーワードの変換
-    for experience_key, replacement in experience_mappings.items():
-        if experience_key in gift_lower:
-            optimized_keywords = replacement
-            break
+    # 長すぎる場合のみ調整（60文字以上）
+    if len(optimized_keywords) > 60:
+        # 重要な部分を残して短縮
+        words = optimized_keywords.split()
+        if len(words) > 7:
+            # 最初の7単語を使用
+            optimized_keywords = " ".join(words[:7])
     
-    # カテゴリ別キーワードの変換（体験型でない場合）
-    if optimized_keywords == gift_name:
-        for category_key, replacement in category_mappings.items():
-            if category_key in gift_lower:
-                optimized_keywords = replacement
-                break
+    # 明らかに検索に不適切な記号のみ除去
+    optimized_keywords = optimized_keywords.replace("\"", "")
+    optimized_keywords = optimized_keywords.replace("'", "")
     
-    # 長すぎる説明文を簡潔に
-    if len(optimized_keywords) > 30:
-        # 最初の重要なキーワードを抽出
-        words = optimized_keywords.split()[:3]
-        optimized_keywords = " ".join(words)
-    
-    return optimized_keywords
+    return optimized_keywords.strip()
 
 def generate_amazon_search_url(gift_name: str) -> str:
     """
@@ -142,6 +84,44 @@ def generate_amazon_search_url(gift_name: str) -> str:
     
     print(f"🔍 Amazon search optimization: '{gift_name}' → '{optimized_keywords}'")
     return amazon_url
+
+def create_fallback_result() -> Dict:
+    """
+    AI生成エラー時のフォールバック結果を作成する
+    """
+    fallback_result = {
+        "user_profile": {
+            "interests": ["詳細な分析が必要", "投稿内容の確認が必要", "趣味の特定が必要"],
+            "personality_traits": ["分析中", "データ不足", "追加情報が必要"],
+            "values": ["価値観の分析中", "詳細確認が必要"]
+        },
+        "gift_recommendations": [
+            {
+                "name": "マルチカテゴリギフトカード",
+                "reason": "様々な趣味・興味に対応できる汎用性の高いギフトカードで、受け取った方が自由に選べます",
+                "category": "ギフトカード",
+                "amazon_keywords": "Amazonギフトカード"
+            },
+            {
+                "name": "体験ギフトカタログ", 
+                "reason": "多様な体験から選べるカタログギフトで、新しい趣味や興味を見つけるきっかけになります",
+                "category": "体験・カタログギフト",
+                "amazon_keywords": "体験ギフト カタログ"
+            },
+            {
+                "name": "セレクトギフトボックス",
+                "reason": "幅広いジャンルから厳選されたアイテムの詰め合わせで、様々な好みに対応できます",
+                "category": "ギフトセット",
+                "amazon_keywords": "ギフトボックス セット"
+            }
+        ]
+    }
+    
+    # Amazonリンクを追加
+    for gift in fallback_result["gift_recommendations"]:
+        gift["amazon_link"] = generate_amazon_search_url(gift.get("amazon_keywords", gift["name"]))
+    
+    return fallback_result
 
 @app.get("/")
 async def root():
@@ -217,24 +197,37 @@ async def fetch_reddit_posts(username: str) -> str:
         quality_posts.sort(key=lambda x: x['quality'], reverse=True)
         max_posts = int(os.getenv("MAX_REDDIT_POSTS", "50"))
         
-        # サブレディットの多様性を確保
+        # 個人の特徴を最大限反映させる選択
         selected_posts = []
         used_subreddits = {}
+        
+        # 最も頻繁に投稿しているサブレディットを特定
+        subreddit_counts = {}
+        for post in quality_posts:
+            sub = post.get('subreddit', 'unknown')
+            subreddit_counts[sub] = subreddit_counts.get(sub, 0) + 1
+        
+        # 頻度順にソート
+        top_subreddits = sorted(subreddit_counts.items(), key=lambda x: x[1], reverse=True)
+        
+        # メインのサブレディット（上位3つ）からは多めに取得を許可
+        main_subreddits = [sub[0] for sub in top_subreddits[:3]] if top_subreddits else []
         
         for post in quality_posts:
             if len(selected_posts) >= max_posts:
                 break
                 
-            # 同じサブレディットからは最大3件まで
             subreddit = post.get('subreddit', 'unknown')
-            if used_subreddits.get(subreddit, 0) < 3:
+            
+            # メインのサブレディットからは最大10件、その他は最大2件
+            if subreddit in main_subreddits:
+                max_from_sub = 10
+            else:
+                max_from_sub = 2
+                
+            if used_subreddits.get(subreddit, 0) < max_from_sub:
                 selected_posts.append(post)
                 used_subreddits[subreddit] = used_subreddits.get(subreddit, 0) + 1
-        
-        # 多様性が確保できない場合は品質重視で補完
-        if len(selected_posts) < max_posts:
-            remaining_posts = [p for p in quality_posts if p not in selected_posts]
-            selected_posts.extend(remaining_posts[:max_posts - len(selected_posts)])
         
         # テキスト長を制限しながら投稿をまとめる
         post_texts = []
@@ -319,7 +312,12 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     3. 投稿で言及している具体的な商品・ブランド・活動・場所などの固有名詞に注目する
     4. その人が抱えている課題や悩み、目標や憧れを投稿から推測する
     5. コメントの内容から、人との関わり方や社会性を分析する
-    
+
+    **出力フォーマット**
+    - 出力は JSONのみ。前置き・後置きの文章、Markdown、コードフェンスは禁止。
+    - JSONは **ダブルクォート**で囲う、末尾カンマ禁止、null/undefined禁止（空なら空配列もしくは空文字で置き換え）。
+    - 文字種はUTF-8。理由内で引用する際は 「」を使い、"を使わない（エスケープ事故回避）。
+
     **避けるべき汎用的な分析:**
     - 「オンラインが好き」「情報収集」「コミュニティ活動」等のReddit利用者なら誰でも当てはまる分析
     - 「高性能パソコン」「ヘッドフォン」「書籍」等のネットユーザーなら欲しそうな汎用商品
@@ -434,87 +432,7 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
         print(f"AI generation error, using fallback: {str(e)}")
         
         # フォールバック処理
-        fallback_result = {
-            "user_profile": {
-                "interests": ["オンラインコミュニティ", "情報収集", "趣味探索"],
-                "personality_traits": ["社交的", "好奇心旺盛", "情報感度が高い"],
-                "values": ["つながり", "学び", "共有"]
-            },
-            "gift_recommendations": [
-                {
-                    "name": "お気に入りジャンルの専門書",
-                    "reason": "Reddit投稿から知的好奇心の高さが伺えるため、興味のある分野を深く学べる良質な書籍がおすすめです",
-                    "category": "書籍・学習"
-                },
-                {
-                    "name": "体験型ワークショップチケット",
-                    "reason": "新しいことへの興味関心が強く、実際に体験することで学びを深めたいタイプだと分析されました",
-                    "category": "体験・レジャー"
-                },
-                {
-                    "name": "高品質なコーヒーセット",
-                    "reason": "オンライン活動が多い方には、リラックスタイムを充実させる上質なコーヒータイムがぴったりです",
-                    "category": "ライフスタイル"
-                }
-            ]
-        }
-        
-        # フォールバック回答にもAmazonリンクを追加（最適化されたキーワードを使用）
-        for gift in fallback_result["gift_recommendations"]:
-            # フォールバック用の最適化されたキーワードを手動設定
-            amazon_keywords = {
-                "お気に入りジャンルの専門書": "専門書",
-                "体験型ワークショップチケット": "体験ギフト",
-                "高品質なコーヒーセット": "コーヒー豆"
-            }
-            search_keywords = amazon_keywords.get(gift["name"], gift["name"])
-            gift["amazon_link"] = generate_amazon_search_url(search_keywords)
-        
-        return fallback_result
-        
-    except json.JSONDecodeError as e:
-        print(f"JSON decode error, using fallback: {str(e)}")
-        # 上記と同じフォールバック処理
-        fallback_result = {
-            "user_profile": {
-                "interests": ["オンラインコミュニティ", "情報収集", "趣味探索"],
-                "personality_traits": ["社交的", "好奇心旺盛", "情報感度が高い"],
-                "values": ["つながり", "学び", "共有"]
-            },
-            "gift_recommendations": [
-                {
-                    "name": "お気に入りジャンルの専門書",
-                    "reason": "Reddit投稿から知的好奇心の高さが伺えるため、興味のある分野を深く学べる良質な書籍がおすすめです",
-                    "category": "書籍・学習"
-                },
-                {
-                    "name": "体験型ワークショップチケット", 
-                    "reason": "新しいことへの興味関心が強く、実際に体験することで学びを深めたいタイプだと分析されました",
-                    "category": "体験・レジャー"
-                },
-                {
-                    "name": "高品質なコーヒーセット",
-                    "reason": "オンライン活動が多い方には、リラックスタイムを充実させる上質なコーヒータイムがぴったりです",
-                    "category": "ライフスタイル"
-                }
-            ]
-        }
-        
-        # フォールバック回答にもAmazonリンクを追加
-        for gift in fallback_result["gift_recommendations"]:
-            amazon_keywords = {
-                "お気に入りジャンルの専門書": "専門書",
-                "体験型ワークショップチケット": "体験ギフト",
-                "高品質なコーヒーセット": "コーヒー豆"
-            }
-            search_keywords = amazon_keywords.get(gift["name"], gift["name"])
-            gift["amazon_link"] = generate_amazon_search_url(search_keywords)
-        
-        return fallback_result
-        
-    except Exception as e:
-        print(f"Unexpected error: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"AI generation error: {str(e)}")
+        return create_fallback_result()
 
 if __name__ == "__main__":
     import uvicorn
