@@ -9,8 +9,14 @@ import json
 import time
 import asyncio
 import urllib.parse
+from datetime import datetime, timedelta
 
 load_dotenv()
+
+# API制限管理用のグローバル変数
+last_request_time = None
+daily_request_count = 0
+daily_reset_time = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
 
 app = FastAPI()
 
@@ -168,11 +174,39 @@ async def fetch_reddit_posts(username: str) -> str:
         raise HTTPException(status_code=404, detail=f"Could not fetch Reddit data: {str(e)}")
 
 async def generate_gift_recommendations(posts: str, username: str) -> Dict:
+    global last_request_time, daily_request_count, daily_reset_time
+    
+    # 日次制限のリセットチェック
+    now = datetime.now()
+    if now >= daily_reset_time:
+        daily_request_count = 0
+        daily_reset_time = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        print("🔄 Daily API limit reset")
+    
+    # 日次制限チェック（1日1500リクエスト制限、安全のため1200に設定）
+    if daily_request_count >= 1200:
+        raise HTTPException(status_code=429, detail="Daily API limit reached. Please try again tomorrow.")
+    
+    # 分間制限チェック（1分間15リクエスト制限、安全のため12リクエストに設定）
+    if last_request_time:
+        time_since_last = (now - last_request_time).total_seconds()
+        min_interval = 60 / 12  # 5秒間隔で安全確保
+        if time_since_last < min_interval:
+            wait_time = min_interval - time_since_last
+            print(f"⏱️ Rate limit protection: waiting {wait_time:.1f} seconds")
+            await asyncio.sleep(wait_time)
+    
     model = genai.GenerativeModel('gemini-1.5-flash')
     
     # レート制限対策: リクエスト間隔を制御
-    rate_limit_delay = float(os.getenv("GEMINI_RATE_LIMIT_DELAY", "4"))
+    rate_limit_delay = float(os.getenv("GEMINI_RATE_LIMIT_DELAY", "5"))
     await asyncio.sleep(rate_limit_delay)
+    
+    # リクエスト時刻を記録
+    last_request_time = datetime.now()
+    daily_request_count += 1
+    
+    print(f"🔢 API Request #{daily_request_count} (Daily limit: 1200)")
     
     prompt = f"""
     以下のRedditユーザー「{username}」の投稿内容を分析し、その人の興味・関心、性格、価値観を把握して、

@@ -43,56 +43,52 @@ function App() {
     let step2Timer: NodeJS.Timeout | undefined;
     let step3Timer: NodeJS.Timeout | undefined;
     let step4Timer: NodeJS.Timeout | undefined;
+    let step5Timer: NodeJS.Timeout | undefined;
 
     try {
       // ステップ1: 開始
       setCurrentStep('Redditの投稿データを取得中...');
       setProgress(15);
       
-      // 段階的な進捗更新を設定
+      // 段階的な進捗更新を設定（実際の処理時間に合わせて調整）
       progressInterval = setInterval(() => {
         setProgress(prev => {
-          if (prev < 80) {
-            return prev + 5;
+          if (prev < 85) {
+            return prev + 2; // より緩やかに進捗
           }
           return prev;
         });
-      }, 500);
+      }, 800); // 少し長めの間隔
       
-      // ステップ更新のタイマー
+      // ステップ更新のタイマー（実際のAPI処理時間を考慮）
       step1Timer = setTimeout(() => {
-        if (loading) {
-          setCurrentStep('投稿内容を整理中...');
-        }
-      }, 1500);
+        setCurrentStep('投稿内容を整理中...');
+      }, 2000);
       
       step2Timer = setTimeout(() => {
-        if (loading) {
-          setCurrentStep('AIが興味・関心を分析中...');
-        }
-      }, 3000);
+        setCurrentStep('品質の高い投稿を選別中...');
+      }, 4000);
       
       step3Timer = setTimeout(() => {
-        if (loading) {
-          setCurrentStep('性格・価値観を解析中...');
-        }
-      }, 5000);
+        setCurrentStep('AIが興味・関心を分析中...');
+      }, 6000);
       
       step4Timer = setTimeout(() => {
-        if (loading) {
-          setCurrentStep('最適なギフトを選定中...');
-        }
-      }, 7000);
+        setCurrentStep('性格・価値観を解析中...');
+      }, 8000);
+      
+      step5Timer = setTimeout(() => {
+        setCurrentStep('最適なギフトを選定中...');
+      }, 12000);
       
       // 実際のAPIリクエスト
       const response = await axios.get(`http://localhost:8000/analyze?id=${redditId}`);
       
-      // タイマーをクリア
+      // すべてのタイマーをクリア
       clearInterval(progressInterval);
-      clearTimeout(step1Timer);
-      clearTimeout(step2Timer);
-      clearTimeout(step3Timer);
-      clearTimeout(step4Timer);
+      [step1Timer, step2Timer, step3Timer, step4Timer, step5Timer].forEach(timer => {
+        if (timer) clearTimeout(timer);
+      });
       
       // 完了
       setCurrentStep('完了！');
@@ -105,10 +101,9 @@ function App() {
     } catch (err: any) {
       // エラー時もタイマーをクリア
       if (progressInterval) clearInterval(progressInterval);
-      if (step1Timer) clearTimeout(step1Timer);
-      if (step2Timer) clearTimeout(step2Timer);
-      if (step3Timer) clearTimeout(step3Timer);
-      if (step4Timer) clearTimeout(step4Timer);
+      [step1Timer, step2Timer, step3Timer, step4Timer, step5Timer].forEach(timer => {
+        if (timer) clearTimeout(timer);
+      });
       
       if (err.response?.status === 429) {
         setError('API制限に達しました。しばらく時間をおいてから再度お試しください。');
