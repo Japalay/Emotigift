@@ -15,7 +15,7 @@ EmotiGiftは、Reddit投稿から興味・価値観を分析し、パーソナ�
 #### Windowsの場合:
 ```cmd
 # リポジトリのクローン
-git clone [リポジトリURL]
+git clone https://github.com/Pepper161/supporterz-hackathon.git
 cd emotigift
 
 # 自動セットアップを実行
@@ -25,7 +25,7 @@ scripts\setup.bat
 #### Mac/Linuxの場合:
 ```bash
 # リポジトリのクローン
-git clone [リポジトリURL]
+git clone https://github.com/Pepper161/supporterz-hackathon.git
 cd emotigift
 
 # 自動セットアップを実行
@@ -37,11 +37,21 @@ chmod +x scripts/*.sh
 
 ### 1. リポジトリのクローン
 ```bash
-git clone [リポジトリURL]
+git clone https://github.com/Pepper161/supporterz-hackathon.git
 cd emotigift
 ```
 
-### 2. バックエンドの設定
+### 2. Gemini API キーの取得
+
+**GEMINI_API_KEYの取得手順:**
+1. [Google AI Studio](https://makersuite.google.com/app/apikey) にアクセス
+2. Googleアカウントでログイン
+3. 「Create API Key」をクリック
+4. 「Create API key in new project」を選択
+5. 生成されたAPIキーをコピー（このキーは再表示されないため必ず保存してください）
+6. 月間の無料枠: 1分間15リクエスト、1日1,500リクエスト
+
+### 3. バックエンドの設定
 
 #### Macの場合:
 ```bash
@@ -56,7 +66,8 @@ pip install -r requirements.txt
 
 # 環境変数の設定
 cp .env.example .env
-# .envファイルを編集して、GEMINI_API_KEYを設定してください
+# .envファイルを編集して、上記で取得したGEMINI_API_KEYを設定してください
+# GEMINI_API_KEY=your_actual_api_key_here
 ```
 
 #### Windowsの場合:
@@ -72,10 +83,11 @@ pip install -r requirements.txt
 
 # 環境変数の設定
 copy .env.example .env
-# .envファイルを編集して、GEMINI_API_KEYを設定してください
+# .envファイルを編集して、上記で取得したGEMINI_API_KEYを設定してください
+# GEMINI_API_KEY=your_actual_api_key_here
 ```
 
-### 3. フロントエンドの設定
+### 4. フロントエンドの設定
 ```bash
 cd ../frontend
 npm install
@@ -124,7 +136,7 @@ scripts\start-frontend.bat
 ```bash
 # プロジェクトルートで
 cp .env.example .env
-# .envファイルを編集してGEMINI_API_KEYを設定
+# .envファイルを編集して上記で取得したGEMINI_API_KEYを設定
 
 docker-compose up -d
 ```
@@ -290,5 +302,43 @@ emotigift/
 - `429 You exceeded your current quota`: API制限に達しました。時間を置いて再試行するか、有料プランへのアップグレードを検討してください
 - APIキーが無効な場合は、[Google AI Studio](https://makersuite.google.com/app/apikey)で新しいキーを生成してください
 
+## 🤝 貢献
+
+### 貢献方法
+1. このリポジトリをフォーク
+2. 新しいブランチを作成 (`git checkout -b feature/amazing-feature`)
+3. 変更をコミット (`git commit -m 'Add some amazing feature'`)
+4. ブランチにプッシュ (`git push origin feature/amazing-feature`)
+5. プルリクエストを作成
+
+### 開発ガイドライン
+- コードスタイル: Prettier、ESLintの設定に従ってください
+- テスト: 新機能には適切なテストを追加してください
+- ドキュメント: 重要な機能変更はREADMEも更新してください
+
+### Issue報告
+バグ報告や機能要望は [Issues](https://github.com/Pepper161/supporterz-hackathon/issues) でお願いします。
+
+## 📸 スクリーンショット
+
+<!-- TODO: スクリーンショットを追加予定 -->
+*アプリケーションのスクリーンショットは近日公開予定です*
+
+## 🌐 デモサイト
+
+<!-- TODO: デモサイトのURLを追加予定 -->
+*デモサイトは近日公開予定です*
+
 ## ライセンス
-[ライセンス情報を記載]
+
+MIT License - 詳細は [LICENSE](LICENSE) ファイルを参照してください。
+
+## 📞 サポート
+
+質問やサポートが必要な場合は、以下の方法でお気軽にお問い合わせください：
+- [GitHub Issues](https://github.com/Pepper161/supporterz-hackathon/issues)
+- [GitHub Discussions](https://github.com/Pepper161/supporterz-hackathon/discussions)
+
+---
+
+⭐ このプロジェクトが役に立った場合は、ぜひスターをお願いします！

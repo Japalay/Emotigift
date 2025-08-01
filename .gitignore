@@ -55,6 +55,8 @@ frontend/.eslintcache
 backend/.env
 frontend/.env
 
+# Production templates are tracked for deployment reference
+
 # IDE
 .vscode/
 .idea/

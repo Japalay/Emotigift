@@ -14,26 +14,20 @@ from keyword_optimizer import KeywordOptimizer
 
 load_dotenv()
 
-# API制限管理用のグローバル変数
+# API制限管理
 last_request_time = None
 daily_request_count = 0
 daily_reset_time = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
 
-# キーワード最適化用のインスタンス
 keyword_optimizer = KeywordOptimizer()
-
 app = FastAPI()
 
-# CORS設定 - セキュリティ向上のため具体的なオリジンを指定
+# CORS設定
 allowed_origins = [
-    "http://localhost:3000",  # 開発環境
-    "http://127.0.0.1:3000",  # 開発環境（別IP）
-    # 本番環境用のドメインを追加する場合は以下に追記
-    # "https://yourdomain.com",
-    # "https://www.yourdomain.com",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
 ]
 
-# 環境変数でCORSオリジンを上書き可能
 env_origins = os.getenv("CORS_ORIGINS")
 if env_origins:
     allowed_origins.extend(env_origins.split(","))
@@ -42,11 +36,11 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],  # 必要なメソッドのみ許可
-    allow_headers=["Content-Type", "Authorization"],  # 必要なヘッダーのみ許可
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
-# Configure Gemini API
+# Gemini API設定
 api_key = os.getenv("GEMINI_API_KEY")
 if not api_key:
     raise ValueError("GEMINI_API_KEY environment variable is not set. Please check your .env file.")
@@ -54,18 +48,7 @@ if not api_key:
 genai.configure(api_key=api_key)
 
 def optimize_search_keywords(gift_name: str, category: str = "", platform: str = "amazon") -> str:
-    """
-    ギフト名を実際に購入可能な検索キーワードに最適化する
-    KeywordOptimizerクラスを使用して、Amazon・楽天で検索しやすいキーワードに変換
-    
-    Args:
-        gift_name: 元のギフト名
-        category: ギフトのカテゴリ（任意）
-        platform: 検索プラットフォーム ("amazon" or "rakuten")
-    
-    Returns:
-        最適化されたキーワード文字列
-    """
+    """ギフト名を検索しやすいキーワードに最適化"""
     try:
         result = keyword_optimizer.optimize_keywords(gift_name, category)
         
@@ -74,45 +57,26 @@ def optimize_search_keywords(gift_name: str, category: str = "", platform: str =
         else:
             optimized = result["amazon_keywords"]
         
-        print(f"🔧 キーワード最適化: '{gift_name}' → '{optimized}' (platform: {platform})")
-        
-        # 空の場合は元の名前をフォールバック
         if not optimized.strip():
             optimized = gift_name
-            
         return optimized
-        
     except Exception as e:
-        print(f"⚠️ キーワード最適化エラー: {str(e)}")
-        # エラー時は元の名前を返す
         return gift_name
 
 def generate_amazon_search_url(gift_name: str, category: str = "") -> str:
-    """
-    ギフト名からAmazon検索URLを生成する（最適化されたキーワードを使用）
-    """
-    # キーワードを最適化
+    """Amazon検索URL生成"""
     optimized_keywords = optimize_search_keywords(gift_name, category, "amazon")
-    
-    # URLエンコードしてAmazon検索URLを作成
     encoded_keywords = urllib.parse.quote(optimized_keywords)
-    amazon_url = f"https://www.amazon.co.jp/s?k={encoded_keywords}&__mk_ja_JP=%E3%82%AB%E3%82%BF%E3%82%AB%E3%83%8A&ref=nb_sb_noss"
-    
-    return amazon_url
+    return f"https://www.amazon.co.jp/s?k={encoded_keywords}&__mk_ja_JP=%E3%82%AB%E3%82%BF%E3%82%AB%E3%83%8A&ref=nb_sb_noss"
 
 def generate_rakuten_search_url(gift_name: str, category: str = "") -> str:
-    """
-    ギフト名から楽天検索URLを生成する（最適化されたキーワードを使用）
-    """
+    """楽天検索URL生成"""
     optimized_keywords = optimize_search_keywords(gift_name, category, "rakuten")
     encoded_keywords = urllib.parse.quote(optimized_keywords)
-    rakuten_url = f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
-    return rakuten_url
+    return f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
 
 def create_fallback_result() -> Dict:
-    """
-    AI生成エラー時のフォールバック結果を作成する
-    """
+    """AI生成エラー時のフォールバック結果"""
     fallback_result = {
         "user_profile": {
             "interests": ["詳細な分析が必要", "投稿内容の確認が必要", "趣味の特定が必要"],
@@ -141,13 +105,13 @@ def create_fallback_result() -> Dict:
         ]
     }
     
-    # Amazon, 楽天リンクを追加
+    # 検索リンクを追加
     for gift in fallback_result["gift_recommendations"]:
-        amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
-        rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
+        amazon_keywords = gift.get("amazon_keywords", gift["name"])
+        rakuten_keywords = gift.get("rakuten_keywords", gift["name"])
         category = gift.get("category", "")
-        gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
-        gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
+        gift["amazon_link"] = generate_amazon_search_url(amazon_keywords, category)
+        gift["rakuten_link"] = generate_rakuten_search_url(rakuten_keywords, category)
 
     return fallback_result
 
@@ -156,9 +120,25 @@ async def root():
     return {"message": "EmotiGift API is running"}
 
 @app.get("/analyze")
-async def analyze_reddit_user(id: str):
+async def analyze_reddit_user(
+    id: str,
+    budget: str = None,
+    relationship: str = None,
+    gender: str = None,
+    age: str = None,
+    occasion: str = None
+):
     if not id:
         raise HTTPException(status_code=400, detail="Reddit ID is required")
+    
+    # 追加情報を辞書にまとめる
+    additional_info = {
+        "budget": budget,
+        "relationship": relationship,
+        "gender": gender,
+        "age": age,
+        "occasion": occasion
+    }
     
     try:
         reddit_posts = await fetch_reddit_posts(id)
@@ -166,7 +146,7 @@ async def analyze_reddit_user(id: str):
         if not reddit_posts:
             raise HTTPException(status_code=404, detail="No posts found for this user")
         
-        recommendations = await generate_gift_recommendations(reddit_posts, id)
+        recommendations = await generate_gift_recommendations(reddit_posts, id, additional_info)
         
         return recommendations
         
@@ -175,7 +155,6 @@ async def analyze_reddit_user(id: str):
 
 async def fetch_reddit_posts(username: str) -> str:
     headers = {'User-Agent': 'EmotiGift/1.0'}
-    # 環境変数で制御可能なReddit取得件数
     fetch_limit = int(os.getenv("REDDIT_FETCH_LIMIT", "150"))
     url = f"https://www.reddit.com/user/{username}/submitted.json?limit={fetch_limit}"
     
@@ -187,15 +166,9 @@ async def fetch_reddit_posts(username: str) -> str:
         try:
             data = response.json()
         except ValueError:
-            # If we can't parse JSON, Reddit likely returned HTML
-            print(f"⚠️ Reddit returned HTML instead of JSON. Response content type: {response.headers.get('content-type', 'unknown')}")
-            print(f"Response status: {response.status_code}")
-            print(f"Response length: {len(response.text)}")
             raise HTTPException(status_code=503, detail="Reddit API is not accessible. The service may be temporarily unavailable or blocking automated requests.")
         
         posts = data.get('data', {}).get('children', [])
-        
-        # 投稿を品質でソートし、上位のみを選択
         quality_posts = []
         for post in posts:
             post_data = post.get('data', {})
@@ -205,14 +178,12 @@ async def fetch_reddit_posts(username: str) -> str:
             score = post_data.get('score', 0)
             num_comments = post_data.get('num_comments', 0)
             
-            # より精密な品質スコア計算
-            text_quality = min(len(selftext) / 20, 50)  # テキスト長ボーナス（最大50点）
-            engagement_score = min(score * 2, 100)       # エンゲージメント（最大100点）
-            discussion_score = min(num_comments * 3, 75) # 議論活発度（最大75点）
-            
+            # 品質スコア計算
+            text_quality = min(len(selftext) / 20, 50)
+            engagement_score = min(score * 2, 100)
+            discussion_score = min(num_comments * 3, 75)
             quality_score = engagement_score + discussion_score + text_quality
             
-            # 最低品質基準をクリアした投稿のみ
             if title and (selftext or score > 0) and quality_score > 0:
                 quality_posts.append({
                     'text': f"Subreddit: r/{subreddit}\nTitle: {title}\nContent: {selftext}\nEngagement: {score}↑ {num_comments}💬\n---",
@@ -221,24 +192,20 @@ async def fetch_reddit_posts(username: str) -> str:
                     'subreddit': subreddit
                 })
         
-        # 品質順でソートし、多様性も考慮して選択
+        # 品質順でソート
         quality_posts.sort(key=lambda x: x['quality'], reverse=True)
         max_posts = int(os.getenv("MAX_REDDIT_POSTS", "50"))
         
-        # 個人の特徴を最大限反映させる選択
         selected_posts = []
         used_subreddits = {}
         
-        # 最も頻繁に投稿しているサブレディットを特定
+        # サブレディット頻度を計算
         subreddit_counts = {}
         for post in quality_posts:
             sub = post.get('subreddit', 'unknown')
             subreddit_counts[sub] = subreddit_counts.get(sub, 0) + 1
         
-        # 頻度順にソート
         top_subreddits = sorted(subreddit_counts.items(), key=lambda x: x[1], reverse=True)
-        
-        # メインのサブレディット（上位3つ）からは多めに取得を許可
         main_subreddits = [sub[0] for sub in top_subreddits[:3]] if top_subreddits else []
         
         for post in quality_posts:
@@ -246,18 +213,11 @@ async def fetch_reddit_posts(username: str) -> str:
                 break
                 
             subreddit = post.get('subreddit', 'unknown')
-            
-            # メインのサブレディットからは最大10件、その他は最大2件
-            if subreddit in main_subreddits:
-                max_from_sub = 10
-            else:
-                max_from_sub = 2
+            max_from_sub = 10 if subreddit in main_subreddits else 2
                 
             if used_subreddits.get(subreddit, 0) < max_from_sub:
                 selected_posts.append(post)
                 used_subreddits[subreddit] = used_subreddits.get(subreddit, 0) + 1
-        
-        # テキスト長を制限しながら投稿をまとめる
         post_texts = []
         total_length = 0
         max_length = int(os.getenv("MAX_TEXT_LENGTH", "15000"))
@@ -271,28 +231,16 @@ async def fetch_reddit_posts(username: str) -> str:
         
         result_text = "\n".join(post_texts)
         
-        # 詳細なログ出力
-        unique_subreddits = len(set(post.get('subreddit', 'unknown') for post in selected_posts))
-        avg_quality = sum(post['quality'] for post in selected_posts) / len(selected_posts) if selected_posts else 0
-        
-        print(f"📊 Data Processing Summary:")
-        print(f"   • Total fetched: {len(posts)} posts")
-        print(f"   • Quality filtered: {len(quality_posts)} posts")
-        print(f"   • Finally selected: {len(selected_posts)} posts")
-        print(f"   • Unique subreddits: {unique_subreddits}")
-        print(f"   • Average quality score: {avg_quality:.1f}")
-        print(f"   • Final text length: {len(result_text):,} characters")
+        # データ処理完了
         
         return result_text
         
     except requests.exceptions.RequestException as e:
-        print(f"❌ Request error: {str(e)}")
         raise HTTPException(status_code=503, detail="Reddit service is currently unavailable. Please try again later.")
     except Exception as e:
-        print(f"❌ Unexpected error: {str(e)}")
         raise HTTPException(status_code=500, detail="An unexpected error occurred while fetching Reddit data.")
 
-async def generate_gift_recommendations(posts: str, username: str) -> Dict:
+async def generate_gift_recommendations(posts: str, username: str, additional_info: Dict = None) -> Dict:
     global last_request_time, daily_request_count, daily_reset_time
     
     # 日次制限のリセットチェック
@@ -300,7 +248,6 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     if now >= daily_reset_time:
         daily_request_count = 0
         daily_reset_time = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-        print("🔄 Daily API limit reset")
     
     # 日次制限チェック（1日1500リクエスト制限、安全のため1200に設定）
     if daily_request_count >= 1200:
@@ -312,7 +259,6 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
         min_interval = 60 / 13  # 約4.6秒間隔で安全確保
         if time_since_last < min_interval:
             wait_time = min_interval - time_since_last
-            print(f"⏱️ Rate limit protection: waiting {wait_time:.1f} seconds")
             await asyncio.sleep(wait_time)
     
     model = genai.GenerativeModel('gemini-1.5-flash')
@@ -325,14 +271,46 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     last_request_time = datetime.now()
     daily_request_count += 1
     
-    print(f"🔢 API Request #{daily_request_count} (Daily limit: 1200)")
+    # 追加情報の文字列を構築
+    additional_info_text = ""
+    if additional_info:
+        info_parts = []
+        if additional_info.get("budget"):
+            budget_text = {
+                "プチギフト": "プチギフト範囲（1,000円〜5,000円程度）",
+                "一般的": "一般的な範囲（5,000円〜15,000円程度）",
+                "特別な関係": "特別な関係の範囲（15,000円〜50,000円程度）"
+            }.get(additional_info["budget"], f"予算範囲: {additional_info['budget']}")
+            info_parts.append(f"予算: {budget_text}")
+        
+        if additional_info.get("relationship"):
+            info_parts.append(f"関係性: {additional_info['relationship']}")
+        
+        if additional_info.get("gender"):
+            info_parts.append(f"性別: {additional_info['gender']}")
+            
+        if additional_info.get("age"):
+            info_parts.append(f"年齢層: {additional_info['age']}")
+            
+        if additional_info.get("occasion"):
+            info_parts.append(f"機会・シーン: {additional_info['occasion']}")
+        
+        if info_parts:
+            additional_info_text = f"""
     
+    **追加情報（プレゼント選びの参考）:**
+    {', '.join(info_parts)}
+    
+    ※ 上記の追加情報を考慮して、予算に適した価格帯のプレゼントを提案し、関係性や機会に応じて適切なギフトを選んでください。
+    ※ 予算が指定されていない場合は、一般的な価格帯（5,000円〜15,000円程度）で提案してください。
+    """
+
     prompt = f"""
     あなたは優秀なプレゼント選びの専門家です。以下のRedditユーザー「{username}」の投稿内容を詳細に分析し、
-    その人だけの個性と特徴を深く理解した上で、本当に喜んでもらえそうな誕生日プレゼントを3つ提案してください。
+    その人だけの個性と特徴を深く理解した上で、本当に喜んでもらえそうなプレゼントを3つ提案してください。
     
     Reddit投稿データ:
-    {posts}
+    {posts}{additional_info_text}
     
     **分析の重要なポイント:**
     1. 投稿している特定のサブレディット（コミュニティ）から、その人の実際の趣味・専門分野を特定する
@@ -433,28 +411,19 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     """
     
     try:
-        print(f"🤖 Sending request to Gemini API...")
         response = model.generate_content(prompt)
-        print(f"✅ Received response from Gemini API")
         
         if not response or not hasattr(response, 'text'):
-            print(f"❌ Invalid response from Gemini API: {response}")
             raise Exception("Invalid response from Gemini API")
         
         response_text = response.text.strip()
-        print(f"📝 Raw response length: {len(response_text)} characters")
-        print(f"📝 Raw response start: {response_text[:200]}...")
         
         if response_text.startswith("```json"):
             response_text = response_text[7:]
         if response_text.endswith("```"):
             response_text = response_text[:-3]
         
-        print(f"🔧 Cleaned response length: {len(response_text)} characters")
-        
         result = json.loads(response_text)
-        print(f"✅ Successfully parsed JSON response")
-        print(f"📊 Response keys: {list(result.keys())}")
         
         # 各ギフト提案にAmazon, 楽天検索リンクを追加
         for gift in result.get("gift_recommendations", []):
@@ -465,13 +434,11 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
             gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
             gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
         
-        print(f"🎁 Generated {len(result.get('gift_recommendations', []))} recommendations")
         return result
         
     except Exception as e:
         # レート制限エラーの場合は再試行
         if "429" in str(e) or "quota" in str(e).lower():
-            print(f"Rate limit hit, waiting 10 seconds before retry...")
             await asyncio.sleep(10)
             try:
                 response = model.generate_content(prompt)
@@ -493,9 +460,6 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
                 return result
             except:
                 pass  # フォールバック処理へ
-        
-        # JSON解析エラーまたはその他のエラーの場合
-        print(f"AI generation error, using fallback: {str(e)}")
         
         # フォールバック処理
         return create_fallback_result()

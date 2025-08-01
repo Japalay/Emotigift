@@ -1034,3 +1034,270 @@ body {
     font-size: 0.8125rem;
   }
 }
+
+/* New Form Section Styles */
+.form-section {
+  margin-bottom: 2.5rem;
+  padding: 2rem;
+  background: var(--gray-50);
+  border-radius: 1.5rem;
+  border: 1px solid var(--gray-200);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.section-icon {
+  font-size: 1.5rem;
+}
+
+.section-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--gray-800);
+  margin: 0;
+}
+
+.section-description {
+  color: var(--gray-600);
+  font-size: 0.9rem;
+  margin-bottom: 1.5rem;
+  line-height: 1.5;
+}
+
+/* Budget Section Styles */
+.budget-buttons {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.budget-btn {
+  padding: 0.875rem 1.5rem;
+  border: 2px solid var(--gray-300);
+  background: white;
+  border-radius: 2rem;
+  font-family: 'Poppins', sans-serif;
+  font-weight: 500;
+  color: var(--gray-700);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+  flex: 1;
+  min-width: 120px;
+}
+
+.budget-btn:hover {
+  border-color: var(--primary-400);
+  background: var(--primary-50);
+}
+
+.budget-btn.active {
+  border-color: var(--primary-500);
+  background: var(--primary-500);
+  color: white;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.2);
+}
+
+.budget-range-container {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.budget-section {
+  flex: 1;
+}
+
+.budget-label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--gray-700);
+  margin-bottom: 0.5rem;
+}
+
+.budget-input {
+  width: 100%;
+  padding: 0.875rem 1rem;
+  border: 2px solid var(--gray-300);
+  border-radius: 0.875rem;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.9rem;
+  transition: border-color 0.2s ease;
+}
+
+.budget-input:focus {
+  outline: none;
+  border-color: var(--primary-500);
+}
+
+.budget-display {
+  text-align: center;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--primary-600);
+  padding: 1rem;
+  background: var(--primary-50);
+  border-radius: 1rem;
+  border: 1px solid var(--primary-200);
+}
+
+.budget-error {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.875rem 1.25rem;
+  background: #fef2f2;
+  border: 1px solid #f87171;
+  border-radius: 1rem;
+  color: #dc2626;
+  font-size: 0.875rem;
+  font-weight: 500;
+  margin-top: 0.75rem;
+}
+
+.error-icon {
+  font-size: 1rem;
+}
+
+/* 関係性セレクトのスタイルは info-select で統一 */
+
+/* Additional Info Styles */
+.additional-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.info-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.info-group.full-width {
+  grid-column: 1 / -1;
+}
+
+.info-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--gray-700);
+  margin-bottom: 0.5rem;
+}
+
+.info-select {
+  padding: 0.875rem 1rem;
+  border: 2px solid var(--gray-300);
+  border-radius: 0.875rem;
+  font-family: 'Poppins', sans-serif;
+  font-size: 0.9rem;
+  background: white;
+  cursor: pointer;
+  transition: border-color 0.2s ease;
+}
+
+.info-select:focus {
+  outline: none;
+  border-color: var(--primary-500);
+}
+
+.info-select.full-width {
+  width: 100%;
+}
+
+/* Submit Button Enhancement */
+.submit-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: var(--primary-500);
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.2);
+  padding: 1.25rem 2rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-top: 2rem;
+  transition: background-color 0.2s ease;
+}
+
+.submit-button:hover:not(:disabled) {
+  background: var(--primary-600);
+}
+
+.button-icon {
+  font-size: 1.2rem;
+}
+
+/* Button Disabled Message */
+.button-disabled-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding: 0.875rem 1.25rem;
+  background: #fffbeb;
+  border: 1px solid #fbbf24;
+  border-radius: 1rem;
+  color: #92400e;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+.message-icon {
+  font-size: 1.1rem;
+}
+
+
+/* Responsive Design for New Elements */
+@media (max-width: 768px) {
+  .form-section {
+    padding: 1.5rem;
+    margin-bottom: 2rem;
+  }
+  
+  .budget-buttons {
+    flex-direction: column;
+  }
+  
+  .budget-btn {
+    flex: none;
+  }
+  
+  .budget-range-container {
+    flex-direction: column;
+  }
+  
+  .additional-info-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .button-disabled-message {
+    padding: 0.75rem 1rem;
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .form-section {
+    padding: 1.25rem;
+  }
+  
+  .section-title {
+    font-size: 1.1rem;
+  }
+  
+  .section-description {
+    font-size: 0.85rem;
+  }
+}

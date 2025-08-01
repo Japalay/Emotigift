@@ -193,30 +193,3 @@ class KeywordOptimizer:
         
         return list(set(alternatives))  # 重複除去
 
-# 使用例とテスト用関数
-def test_optimizer():
-    optimizer = KeywordOptimizer()
-    
-    # テストケース
-    test_cases = [
-        "カスタマイズ可能なプログラミング環境構築支援ツールキット",
-        "React開発者向けの高性能デバッグ環境システム",
-        "プロフェッショナル音楽制作環境のためのスタジオグレードヘッドホン",
-        "MacBook Pro用の革新的キーボードアクセサリー",
-        "健康管理システム統合型スマートウォッチデバイス"
-    ]
-    
-    print("=== キーワード最適化テスト ===")
-    for i, test_case in enumerate(test_cases, 1):
-        result = optimizer.optimize_keywords(test_case)
-        print(f"\n{i}. 元のギフト名:")
-        print(f"   {test_case}")
-        print(f"   Amazon: {result['amazon_keywords']}")
-        print(f"   楽天: {result['rakuten_keywords']}")
-        
-        alternatives = optimizer.suggest_alternative_keywords(test_case)
-        if alternatives:
-            print(f"   代替案: {', '.join(alternatives[:3])}")
-
-if __name__ == "__main__":
-    test_optimizer()
