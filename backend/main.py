@@ -154,8 +154,10 @@ async def analyze_reddit_user(
         raise HTTPException(status_code=500, detail=str(e))
 
 async def fetch_reddit_posts(username: str) -> str:
-    headers = {'User-Agent': 'EmotiGift/1.0'}
-    fetch_limit = int(os.getenv("REDDIT_FETCH_LIMIT", "150"))
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+    fetch_limit = int(os.getenv("REDDIT_FETCH_LIMIT", "50"))
     url = f"https://www.reddit.com/user/{username}/submitted.json?limit={fetch_limit}"
     
     try:
