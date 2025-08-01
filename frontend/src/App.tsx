@@ -123,9 +123,16 @@ export default function App() {
     <div className="app-container">
       <div className="container">
         <header className="header">
-          <h1 className="title">
-            <span className="title-emoji">🎁</span> EmotiGift
-          </h1>
+          <div className="logo-container">
+            <img 
+              src="/emotigift-logo.jpg" 
+              alt="EmotiGift Logo" 
+              className="logo"
+            />
+            <h1 className="title">
+              EmotiGift
+            </h1>
+          </div>
           <p className="subtitle">
             AIが読み解く、心に響く誕生日プレゼント
           </p>
@@ -182,38 +189,69 @@ export default function App() {
             <div className="results">
               <div className="profile-card">
                 <h2 className="profile-title">ユーザープロフィール分析</h2>
+                {(() => {
+                  console.log('Debug - result data:', result);
+                  return null;
+                })()}
                 
                 <div className="profile-grid">
                   <div className="profile-section">
                     <h3>興味関心</h3>
                     <div className="tag-container">
-                      {result.user_profile.interests.map((interest, idx) => (
-                        <span key={idx} className="tag tag-purple">
-                          {interest}
+                      {(() => {
+                        console.log('Debug - interests data:', result.user_profile?.interests);
+                        console.log('Debug - interests type:', typeof result.user_profile?.interests);
+                        console.log('Debug - interests length:', result.user_profile?.interests?.length);
+                        return null;
+                      })()}
+                      {result.user_profile?.interests && Array.isArray(result.user_profile.interests) && result.user_profile.interests.length > 0 ? (
+                        result.user_profile.interests.map((interest, idx) => {
+                          console.log(`Debug - interest ${idx}:`, interest, typeof interest);
+                          return (
+                            <span key={idx} className="tag tag-purple">
+                              {interest && interest.toString().trim() !== "" ? interest : "分析中..."}
+                            </span>
+                          );
+                        })
+                      ) : (
+                        <span className="tag tag-purple">
+                          分析中...（データが空または無効）
                         </span>
-                      ))}
+                      )}
                     </div>
                   </div>
                   
                   <div className="profile-section">
                     <h3>性格特性</h3>
                     <div className="tag-container">
-                      {result.user_profile.personality_traits.map((trait, idx) => (
-                        <span key={idx} className="tag tag-pink">
-                          {trait}
+                      {result.user_profile?.personality_traits?.length > 0 ? (
+                        result.user_profile.personality_traits.map((trait, idx) => (
+                          <span key={idx} className="tag tag-pink">
+                            {trait || "分析中..."}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="tag tag-pink">
+                          分析中...
                         </span>
-                      ))}
+                      )}
                     </div>
                   </div>
                   
                   <div className="profile-section">
                     <h3>価値観</h3>
                     <div className="tag-container">
-                      {result.user_profile.values.map((value, idx) => (
-                        <span key={idx} className="tag tag-blue">
-                          {value}
+                      {result.user_profile?.values?.length > 0 ? (
+                        result.user_profile.values.map((value, idx) => (
+                          <span key={idx} className="tag tag-blue">
+                            {value || "分析中..."}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="tag tag-blue">
+                          分析中...
                         </span>
-                      ))}
+                      )}
                     </div>
                   </div>
                 </div>
@@ -231,27 +269,33 @@ export default function App() {
                     </div>
                     <h3 className="recommendation-title">{gift.name}</h3>
                     <p className="recommendation-category">{gift.category}</p>
-                    <p className="recommendation-reason">{gift.reason}</p>
-                    {gift.amazon_link && (
-                      <a 
-                        href={gift.amazon_link} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="amazon-link-button"
-                      >
-                        🛒 Amazonで探す
-                      </a>
-                    )}
-                    {gift.rakuten_link && (
-                      <a 
-                        href={gift.rakuten_link} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="rakuten-link-button"
-                      >
-                        🛍 Rakutenで探す
-                      </a>
-                    )}
+                    <div className="recommendation-reason">
+                      {gift.reason.split('\n').map((paragraph, pIdx) => (
+                        <p key={pIdx}>{paragraph}</p>
+                      ))}
+                    </div>
+                    <div className="link-buttons">
+                      {gift.amazon_link && (
+                        <a 
+                          href={gift.amazon_link} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="amazon-link-button"
+                        >
+                          🛒 Amazonで探す
+                        </a>
+                      )}
+                      {gift.rakuten_link && (
+                        <a 
+                          href={gift.rakuten_link} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="rakuten-link-button"
+                        >
+                          🛍 楽天で探す
+                        </a>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -286,52 +330,23 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="demo-section">
-                <h2 className="demo-title">🎉 こんなシーンで活躍</h2>
-                <div className="demo-container">
-                  <div className="demo-step">
-                    <div className="step-number">🎂</div>
-                    <div className="step-content">
-                      <h3>誕生日プレゼント</h3>
-                      <p>友達や恋人の誕生日。今年は何にしよう...？</p>
-                    </div>
-                  </div>
-                  <div className="demo-arrow">→</div>
-                  <div className="demo-step">
-                    <div className="step-number">🎄</div>
-                    <div className="step-content">
-                      <h3>クリスマスギフト</h3>
-                      <p>家族や大切な人への特別なプレゼント</p>
-                    </div>
-                  </div>
-                  <div className="demo-arrow">→</div>
-                  <div className="demo-step">
-                    <div className="step-number">💐</div>
-                    <div className="step-content">
-                      <h3>お祝いや記念日</h3>
-                      <p>昇進祝い、卒業祝い、記念日のサプライズに</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
               <div className="faq-section">
-                <h2 className="faq-title">🤔 気になること</h2>
+                <h2 className="faq-title">🤔 よくある質問</h2>
                 <div className="faq-grid">
                   <div className="faq-item">
-                    <h3>本当に喜んでもらえる？</h3>
+                    <h3>😊 本当に喜んでもらえる？</h3>
                     <p>相手の投稿から趣味や興味を分析するので、普通では思いつかないような「その人らしい」プレゼントが見つかります！</p>
                   </div>
                   <div className="faq-item">
-                    <h3>個人情報は大丈夫？</h3>
+                    <h3>🔐 個人情報は大丈夫？</h3>
                     <p>安心してください！公開されている投稿だけを見て、個人情報は一切保存しません。</p>
                   </div>
                   <div className="faq-item">
-                    <h3>お金はかかる？</h3>
+                    <h3>💸 お金はかかる？</h3>
                     <p>完全無料です！何度でも気軽にお使いいただけます。</p>
                   </div>
                   <div className="faq-item">
-                    <h3>難しい操作はある？</h3>
+                    <h3>🤷‍♀️ 難しい操作はある？</h3>
                     <p>ユーザー名を入力するだけ！誰でも簡単に使えます。</p>
                   </div>
                 </div>
@@ -344,27 +359,28 @@ export default function App() {
           <div className="footer-content">
             <div className="footer-section">
               <h3>🎁 EmotiGift</h3>
-              <p>あなたの気持ちを伝える、特別なギフト提案</p>
+              <p>AIが読み解く、心に響く誕生日プレゼント</p>
             </div>
             <div className="footer-section">
-              <h4>💝 こんな方におすすめ</h4>
+              <h4>🚀 サービス内容</h4>
               <ul>
-                <li>プレゼント選びが苦手な方</li>
-                <li>サプライズを成功させたい方</li>
-                <li>相手を本当に喜ばせたい方</li>
+                <li>Reddit投稿から興味・価値観を分析</li>
+                <li>パーソナライズされたギフト提案</li>
+                <li>失敗しないプレゼント選び</li>
               </ul>
             </div>
             <div className="footer-section">
-              <h4>🌟 特徴</h4>
+              <h4>✨ 特徴</h4>
               <ul>
-                <li>完全無料</li>
-                <li>簡単操作</li>
-                <li>個人情報保護</li>
+                <li>AI分析による精度の高い提案</li>
+                <li>完全無料でご利用可能</li>
+                <li>ユーザー名入力だけの簡単操作</li>
+                <li>個人情報は一切保存しません</li>
               </ul>
             </div>
           </div>
           <div className="footer-bottom">
-            <p>&copy; 2025 EmotiGift - 心に響くプレゼントを見つけよう ❤️</p>
+            <p>&copy; 2025 EmotiGift - Reddit投稿から興味・価値観を分析し、パーソナライズされたギフトを提案 ❤️</p>
           </div>
         </footer>
       </div>

@@ -10,6 +10,7 @@ import time
 import asyncio
 import urllib.parse
 from datetime import datetime, timedelta
+from keyword_optimizer import KeywordOptimizer
 
 load_dotenv()
 
@@ -17,6 +18,9 @@ load_dotenv()
 last_request_time = None
 daily_request_count = 0
 daily_reset_time = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+
+# キーワード最適化用のインスタンス
+keyword_optimizer = KeywordOptimizer()
 
 app = FastAPI()
 
@@ -49,50 +53,60 @@ if not api_key:
 
 genai.configure(api_key=api_key)
 
-def optimize_search_keywords(gift_name: str) -> str:
+def optimize_search_keywords(gift_name: str, category: str = "", platform: str = "amazon") -> str:
     """
-    ギフト名を実際に購入可能なAmazon検索キーワードに最適化する
-    （最小限の調整のみ行い、AIの提案を最大限尊重）
+    ギフト名を実際に購入可能な検索キーワードに最適化する
+    KeywordOptimizerクラスを使用して、Amazon・楽天で検索しやすいキーワードに変換
+    
+    Args:
+        gift_name: 元のギフト名
+        category: ギフトのカテゴリ（任意）
+        platform: 検索プラットフォーム ("amazon" or "rakuten")
+    
+    Returns:
+        最適化されたキーワード文字列
     """
-    # 基本的にはAIの提案をそのまま使用
-    optimized_keywords = gift_name
-    
-    # 長すぎる場合のみ調整（60文字以上）
-    if len(optimized_keywords) > 60:
-        # 重要な部分を残して短縮
-        words = optimized_keywords.split()
-        if len(words) > 7:
-            # 最初の7単語を使用
-            optimized_keywords = " ".join(words[:7])
-    
-    # 明らかに検索に不適切な記号のみ除去
-    optimized_keywords = optimized_keywords.replace("\"", "")
-    optimized_keywords = optimized_keywords.replace("'", "")
-    
-    return optimized_keywords.strip()
+    try:
+        result = keyword_optimizer.optimize_keywords(gift_name, category)
+        
+        if platform == "rakuten":
+            optimized = result["rakuten_keywords"]
+        else:
+            optimized = result["amazon_keywords"]
+        
+        print(f"🔧 キーワード最適化: '{gift_name}' → '{optimized}' (platform: {platform})")
+        
+        # 空の場合は元の名前をフォールバック
+        if not optimized.strip():
+            optimized = gift_name
+            
+        return optimized
+        
+    except Exception as e:
+        print(f"⚠️ キーワード最適化エラー: {str(e)}")
+        # エラー時は元の名前を返す
+        return gift_name
 
-def generate_amazon_search_url(gift_name: str) -> str:
+def generate_amazon_search_url(gift_name: str, category: str = "") -> str:
     """
     ギフト名からAmazon検索URLを生成する（最適化されたキーワードを使用）
     """
     # キーワードを最適化
-    optimized_keywords = optimize_search_keywords(gift_name)
+    optimized_keywords = optimize_search_keywords(gift_name, category, "amazon")
     
     # URLエンコードしてAmazon検索URLを作成
     encoded_keywords = urllib.parse.quote(optimized_keywords)
     amazon_url = f"https://www.amazon.co.jp/s?k={encoded_keywords}&__mk_ja_JP=%E3%82%AB%E3%82%BF%E3%82%AB%E3%83%8A&ref=nb_sb_noss"
     
-    print(f"🔍 Amazon search optimization: '{gift_name}' → '{optimized_keywords}'")
     return amazon_url
 
-def generate_rakuten_search_url(gift_name: str) -> str:
+def generate_rakuten_search_url(gift_name: str, category: str = "") -> str:
     """
     ギフト名から楽天検索URLを生成する（最適化されたキーワードを使用）
     """
-    optimized_keywords = optimize_search_keywords(gift_name)
+    optimized_keywords = optimize_search_keywords(gift_name, category, "rakuten")
     encoded_keywords = urllib.parse.quote(optimized_keywords)
     rakuten_url = f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
-    print(f"🔍 Rakuten search optimization: '{gift_name}' → '{optimized_keywords}'")
     return rakuten_url
 
 def create_fallback_result() -> Dict:
@@ -130,9 +144,10 @@ def create_fallback_result() -> Dict:
     # Amazon, 楽天リンクを追加
     for gift in fallback_result["gift_recommendations"]:
         amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
-        rakuten_search_keywords = gift.get("amazon_keywords", gift["name"])
-        gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
-        gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
+        rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
+        category = gift.get("category", "")
+        gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
+        gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
 
     return fallback_result
 
@@ -314,7 +329,7 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     
     prompt = f"""
     あなたは優秀なプレゼント選びの専門家です。以下のRedditユーザー「{username}」の投稿内容を詳細に分析し、
-    その人だけの個性と特徴を深く理解した上で、本当に驚いてもらえる誕生日プレゼントを3つ提案してください。
+    その人だけの個性と特徴を深く理解した上で、本当に喜んでもらえそうな誕生日プレゼントを3つ提案してください。
     
     Reddit投稿データ:
     {posts}
@@ -334,6 +349,7 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     - null や undefined は使わないでください。データがない場合は空文字 "" または空配列 [] を使用してください。
     - 理由の中で他人のコメント等を引用する際は、"（ダブルクォート）ではなく、日本語の「」を使用してください（エスケープミスを避けるため）。
     - UTF-8で正確に文字を出力してください。
+    - reason文は読みやすくするため、適切な箇所で改行（\\n\\n）を入れて段落分けしてください。
     
     以下のJSON形式で回答してください：
     {{
@@ -345,21 +361,21 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     "gift_recommendations": [
         {{
         "name": "その人の投稿内容から導き出された非常に具体的なプレゼント名1",
-        "reason": "投稿の●●というコメントから、この人は○○に興味があることが分かる。特に△△について言及していることから、□□のようなプレゼントが喜ばれる理由を具体的に説明",
+        "reason": "投稿の●●というコメントから、この人は○○に興味があることが分かります。\n\n特に△△について言及していることから、□□のようなプレゼントが最適な理由を具体的に説明します。",
         "category": "カテゴリー",
         "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
         "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
         }},
         {{
         "name": "その人の特定の投稿や関心事から導き出されたプレゼント名2",
-        "reason": "r/○○サブレディットでの投稿から、この人は△△の専門知識があり、□□に課題を感じていることが読み取れる。そのため××のようなプレゼントが最適な理由",
+        "reason": "r/○○サブレディットでの投稿から、この人は△△の専門知識があることが分かります。\n\n□□に課題を感じている様子も伺えるため、××のようなプレゼントが最適です。",
         "category": "カテゴリー",
         "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
         "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
         }},
         {{
         "name": "その人の価値観や悩みから導き出された意外性のあるプレゼント名3",
-        "reason": "投稿全体のトーンから、この人は○○を重視し、△△に対する独特な見解を持っている。□□という投稿から××への関心も伺えるため、意外だが的確なプレゼント",
+        "reason": "投稿全体のトーンから、この人は○○を重視していることが分かります。\n\n△△に対する独特な見解も持っており、□□という投稿から××への関心も伺えます。\n\n意外性がありながらも的確なプレゼントです。",
         "category": "カテゴリー",
         "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
         "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
@@ -373,18 +389,47 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
     - 「高性能パソコン」「ヘッドフォン」「書籍」等のネットユーザーなら欲しそうな汎用商品
     - 表面的な分析や、誰にでも当てはまりそうなプレゼント提案
     
-    **Amazon検索キーワードの指定ルール**
-    以下のように、amazon_keywordsには「実際に購入可能な具体的な検索ワード」を記載してください：
-    - プレゼント名が抽象的であっても、amazon_keywords は具体的にしてください。
-    - 必ず「Amazonの検索欄に直接入力して商品が出てくる形式」のキーワードにしてください。
-    - 3〜5語以内で、カテゴリ名や商品名、ブランド名などを含めてください。
-    - 特定のブランドや型番が投稿に含まれている場合は、それを優先してください。
-    - 以下は変換例です（誤→正）：
-    - 誤：「創作活動支援ツール」 → 正：「ペンタブレット」「液晶タブレット」
-    - 誤：「プログラミング学習環境」 → 正：「Python 入門書」「プログラミング本」
-    - 誤：「アウトドア体験ギフト」 → 正：「キャンプ用品 セット」「登山用バックパック」
-    - 誤：「健康管理システム」 → 正：「スマートウォッチ」「体組成計」
-    - 誤：「音楽制作環境」 → 正：「モニターヘッドホン」「オーディオインターフェース」
+    **検索キーワード生成の重要ルール（最重要！）**
+    
+    amazon_keywords と rakuten_keywords は、以下の条件を満たす「実際にAmazon/楽天で商品が見つかる検索ワード」にしてください：
+    
+    1. **必須条件**: 
+       - 2〜4語以内の単純なキーワード
+       - 一般的な商品カテゴリ名を使用
+       - 抽象的な表現は一切使用禁止
+       - 必ずカタカナ・ひらがな・漢字の一般的な商品名にする
+    
+    2. **禁止ワード一覧**（これらを使うと商品が見つからない）:
+       - システム、環境、ソリューション、プラットフォーム、サービス
+       - 体験、カスタマイズ、プロフェッショナル、エクスペリエンス
+       - パーソナライズド、最適化された、高性能な、革新的な
+       - 支援、構築、統合型、向け、用の、ための
+    
+    3. **正しいキーワード変換例**:
+       - 誤：「カスタマイズ可能なプログラミング環境構築ツール」 → 正：「プログラミング本」
+       - 誤：「React開発者向けの高性能デバッグ環境」 → 正：「JavaScript 入門書」
+       - 誤：「プロフェッショナル音楽制作環境ヘッドホン」 → 正：「モニターヘッドホン」
+       - 誤：「MacBook Pro用の革新的キーボード」 → 正：「ワイヤレスキーボード」
+       - 誤：「健康管理システム統合型スマートウォッチ」 → 正：「スマートウォッチ」
+       - 誤：「アウトドア体験ギフトセット」 → 正：「キャンプ用品」
+       - 誤：「創作活動支援デジタルツール」 → 正：「ペンタブレット」
+    
+    4. **カテゴリ別の推奨キーワード**:
+       - プログラミング関係 → 「プログラミング本」「技術書」「入門書」
+       - 音楽関係 → 「ヘッドホン」「イヤホン」「スピーカー」
+       - ゲーム関係 → 「ゲーミングマウス」「ゲームコントローラー」
+       - 健康関係 → 「フィットネス」「スマートウォッチ」「体重計」
+       - インテリア関係 → 「LED照明」「クッション」「雑貨」
+       - キッチン関係 → 「調理器具」「食器」「キッチン雑貨」
+       - アウトドア関係 → 「キャンプ用品」「アウトドアグッズ」
+    
+    **重要**: プレゼント名がどんなに具体的でも、amazon_keywords/rakuten_keywordsは上記の「シンプルで一般的な商品名」にしてください。
+    
+    **最終確認**: 回答前に、amazon_keywords と rakuten_keywords が以下の条件を満たしているか必ず確認してください：
+    ✓ 2〜4語以内か？
+    ✓ 禁止ワードを含んでいないか？
+    ✓ 実際にその単語でAmazon/楽天を検索したら商品が出てくるか？
+    ✓ 一般的な商品カテゴリ名になっているか？
     """
     
     try:
@@ -416,8 +461,9 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
             # AIが生成したamazon_keywordsを優先使用、なければフォールバック
             amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
             rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
-            gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
-            gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
+            category = gift.get("category", "")
+            gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
+            gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
         
         print(f"🎁 Generated {len(result.get('gift_recommendations', []))} recommendations")
         return result
@@ -440,8 +486,9 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
                 for gift in result.get("gift_recommendations", []):
                     amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
                     rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
-                    gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
-                    gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
+                    category = gift.get("category", "")
+                    gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
+                    gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
                 
                 return result
             except:
