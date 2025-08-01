@@ -85,6 +85,16 @@ def generate_amazon_search_url(gift_name: str) -> str:
     print(f"🔍 Amazon search optimization: '{gift_name}' → '{optimized_keywords}'")
     return amazon_url
 
+def generate_rakuten_search_url(gift_name: str) -> str:
+    """
+    ギフト名から楽天検索URLを生成する（最適化されたキーワードを使用）
+    """
+    optimized_keywords = optimize_search_keywords(gift_name)
+    encoded_keywords = urllib.parse.quote(optimized_keywords)
+    rakuten_url = f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
+    print(f"🔍 Rakuten search optimization: '{gift_name}' → '{optimized_keywords}'")
+    return rakuten_url
+
 def create_fallback_result() -> Dict:
     """
     AI生成エラー時のフォールバック結果を作成する
@@ -117,10 +127,13 @@ def create_fallback_result() -> Dict:
         ]
     }
     
-    # Amazonリンクを追加
+    # Amazon, 楽天リンクを追加
     for gift in fallback_result["gift_recommendations"]:
-        gift["amazon_link"] = generate_amazon_search_url(gift.get("amazon_keywords", gift["name"]))
-    
+        amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
+        rakuten_search_keywords = gift.get("amazon_keywords", gift["name"])
+        gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
+        gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
+
     return fallback_result
 
 @app.get("/")
@@ -334,19 +347,22 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
         "name": "その人の投稿内容から導き出された非常に具体的なプレゼント名1",
         "reason": "投稿の●●というコメントから、この人は○○に興味があることが分かる。特に△△について言及していることから、□□のようなプレゼントが喜ばれる理由を具体的に説明",
         "category": "カテゴリー",
-        "amazon_keywords": "実際に購入可能な具体的検索キーワード"
+        "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
+        "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
         }},
         {{
         "name": "その人の特定の投稿や関心事から導き出されたプレゼント名2",
         "reason": "r/○○サブレディットでの投稿から、この人は△△の専門知識があり、□□に課題を感じていることが読み取れる。そのため××のようなプレゼントが最適な理由",
         "category": "カテゴリー",
-        "amazon_keywords": "実際に購入可能な具体的検索キーワード"
+        "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
+        "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
         }},
         {{
         "name": "その人の価値観や悩みから導き出された意外性のあるプレゼント名3",
         "reason": "投稿全体のトーンから、この人は○○を重視し、△△に対する独特な見解を持っている。□□という投稿から××への関心も伺えるため、意外だが的確なプレゼント",
         "category": "カテゴリー",
-        "amazon_keywords": "実際に購入可能な具体的検索キーワード"
+        "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
+        "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
         }}
     ]
     }}
@@ -395,11 +411,13 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
         print(f"✅ Successfully parsed JSON response")
         print(f"📊 Response keys: {list(result.keys())}")
         
-        # 各ギフト提案にAmazon検索リンクを追加
+        # 各ギフト提案にAmazon, 楽天検索リンクを追加
         for gift in result.get("gift_recommendations", []):
             # AIが生成したamazon_keywordsを優先使用、なければフォールバック
-            search_keywords = gift.get("amazon_keywords", gift["name"])
-            gift["amazon_link"] = generate_amazon_search_url(search_keywords)
+            amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
+            rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
+            gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
+            gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
         
         print(f"🎁 Generated {len(result.get('gift_recommendations', []))} recommendations")
         return result
@@ -418,10 +436,12 @@ async def generate_gift_recommendations(posts: str, username: str) -> Dict:
                     response_text = response_text[:-3]
                 result = json.loads(response_text)
                 
-                # 再試行成功時もAmazonリンクを追加
+                # 再試行成功時もAmazon, 楽天リンクを追加
                 for gift in result.get("gift_recommendations", []):
-                    search_keywords = gift.get("amazon_keywords", gift["name"])
-                    gift["amazon_link"] = generate_amazon_search_url(search_keywords)
+                    amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
+                    rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
+                    gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
+                    gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
                 
                 return result
             except:

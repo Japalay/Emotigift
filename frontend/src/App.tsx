@@ -13,6 +13,7 @@ interface GiftRecommendation {
   reason: string;
   category: string;
   amazon_link?: string;
+  rakuten_link?: string;
 }
 
 interface AnalysisResult {
@@ -20,7 +21,7 @@ interface AnalysisResult {
   gift_recommendations: GiftRecommendation[];
 }
 
-function App() {
+export default function App() {
   const [redditId, setRedditId] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -259,6 +260,16 @@ function App() {
                         🛒 Amazonで探す
                       </a>
                     )}
+                    {gift.rakuten_link && (
+                      <a 
+                        href={gift.rakuten_link} 
+                        target="_blank" 
+                        rel="noopener noreferrer"
+                        className="rakuten-link-button"
+                      >
+                        🛍 Rakutenで探す
+                      </a>
+                    )}
                   </div>
                 ))}
               </div>
@@ -378,5 +389,3 @@ function App() {
     </div>
   );
 }
-
-export default App;

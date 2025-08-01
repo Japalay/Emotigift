@@ -541,7 +541,8 @@ body {
 }
 
 /* Amazon Link Button */
-.amazon-link-button {
+.amazon-link-button,
+.rakuten-link-button {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -558,6 +559,12 @@ body {
   box-shadow: 0 4px 12px rgba(255, 149, 0, 0.3);
   position: relative;
   overflow: hidden;
+}
+
+/* 楽天用 */
+.rakuten-link-button {
+  background: linear-gradient(135deg, #bf0000 0%, #a80000 100%);
+  box-shadow: 0 4px 12px rgba(191, 0, 0, 0.3);
 }
 
 .amazon-link-button::before {
@@ -583,6 +590,16 @@ body {
 }
 
 .amazon-link-button:active {
+  transform: translateY(-1px);
+}
+
+.rakuten-link-button:hover {
+  background: linear-gradient(135deg, #990000 0%, #800000 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(191, 0, 0, 0.4);
+}
+
+.rakuten-link-button:active {
   transform: translateY(-1px);
 }
 
