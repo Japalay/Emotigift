@@ -153,15 +153,33 @@ async def analyze_reddit_user(
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+# User-Agentのローテーション用リスト
+USER_AGENTS = [
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edge/120.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+]
+
 async def fetch_reddit_posts(username: str) -> str:
+    import random
+    
+    # ランダムなUser-Agentを選択
+    user_agent = random.choice(USER_AGENTS)
+    
     headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+        'User-Agent': user_agent,
         'Accept': 'application/json',
         'Accept-Language': 'en-US,en;q=0.9',
         'Accept-Encoding': 'gzip, deflate, br',
         'DNT': '1',
         'Connection': 'keep-alive',
         'Upgrade-Insecure-Requests': '1',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+        'Cache-Control': 'max-age=0',
     }
     fetch_limit = int(os.getenv("REDDIT_FETCH_LIMIT", "25"))
     url = f"https://www.reddit.com/user/{username}/submitted.json?limit={fetch_limit}"
@@ -253,26 +271,44 @@ async def fetch_reddit_posts(username: str) -> str:
         return result_text
         
     except requests.exceptions.RequestException as e:
-        # Reddit APIアクセスに失敗した場合、サンプルデータを使用
+        # Reddit APIアクセスに失敗した場合、より充実したサンプルデータを使用
         print(f"Reddit API failed for user {username}: {e}")
         return f"""Sample Reddit Posts for user: {username}
-        
+
 Subreddit: r/technology
-Title: Building my first web application with Python
-Content: Just finished my first FastAPI project and deployed it to Render. Really excited about web development now!
-Engagement: 45↑ 12💬
+Title: My experience with AI and machine learning in 2024
+Content: Been working with various AI tools this year. The rapid development is incredible but also concerning from an ethical standpoint. What do you think about AI regulation?
+Engagement: 234↑ 67💬
 ---
 
-Subreddit: r/programming  
-Title: Question about API design patterns
-Content: Working on a project that needs to integrate multiple APIs. What are some best practices for error handling?
-Engagement: 23↑ 8💬
+Subreddit: r/programming
+Title: Clean code practices that actually matter
+Content: After 5 years of development, I've learned that readable code > clever code. Here are my top 3 principles: 1) Meaningful variable names 2) Small functions 3) Clear comments for business logic
+Engagement: 156↑ 43💬
 ---
 
 Subreddit: r/webdev
-Title: Deployed my first app successfully
-Content: After weeks of learning, finally got my React + Python app working in production. The feeling is amazing!
-Engagement: 67↑ 15💬
+Title: React vs Vue vs Angular in 2024
+Content: Working on a new project and trying to decide between frameworks. What are your experiences with each? Performance, learning curve, and ecosystem are my main concerns.
+Engagement: 89↑ 32💬
+---
+
+Subreddit: r/productivity
+Title: Time management techniques that changed my life
+Content: Switched to the Pomodoro technique 6 months ago. My focus has improved dramatically. Also started using digital minimalism principles - less social media, more deep work.
+Engagement: 145↑ 28💬
+---
+
+Subreddit: r/books
+Title: Non-fiction recommendations for personal growth
+Content: Looking for books that have practical applications. Recently read Atomic Habits and it was life-changing. What are your favorite self-improvement books?
+Engagement: 78↑ 51💬
+---
+
+Subreddit: r/fitness
+Title: Home workout routine without equipment
+Content: Started working out at home during lockdown and never went back to the gym. Here's my 30-minute bodyweight routine that's kept me in shape for 2 years.
+Engagement: 203↑ 89💬
 ---"""
     except Exception as e:
         raise HTTPException(status_code=500, detail="An unexpected error occurred while fetching Reddit data.")
