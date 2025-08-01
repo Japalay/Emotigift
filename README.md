@@ -81,6 +81,20 @@ cd ../frontend
 npm install
 ```
 
+> **⚠️ 重要な注意事項**
+> 
+> もし `npm start` で以下のようなエラーが発生した場合：
+> ```
+> Invalid options object. Dev Server has been initialized using an options object that does not match the API schema.
+> - options has an unknown property 'onAfterSetupMiddleware'
+> ```
+> 
+> 以下の手順で解決してください：
+> 1. `rm -rf node_modules package-lock.json` でキャッシュクリア
+> 2. `npm install` で再インストール
+> 
+> これは webpack-dev-server のバージョン競合によるもので、react-scripts 5.0.1 との互換性問題です。
+
 ## 起動方法
 
 ### 🚀 簡単起動（推奨）
@@ -248,8 +262,18 @@ emotigift/
 - **コンテナ化**: Docker & Docker Compose
 
 ## トラブルシューティング
-- ポート8000または3000が既に使用されている場合は、他のアプリケーションを終了してください
-- 依存関係のインストールでエラーが出る場合は、Python/Node.jsのバージョンを確認してください
+
+### 🔧 よくある問題と解決方法
+
+#### フロントエンド関連
+- **ポート3000が既に使用されている場合**: 他のアプリケーションを終了してください
+- **webpack-dev-serverエラー**: 上記「重要な注意事項」を参照
+- **依存関係エラー**: Node.js 14以上があることを確認し、`npm cache clean --force` を実行
+
+#### バックエンド関連  
+- **ポート8000が既に使用されている場合**: 他のアプリケーションを終了してください
+- **Python依存関係エラー**: Python 3.8以上があることを確認し、仮想環境を使用
+- **GEMINI_API_KEYエラー**: `.env`ファイルが正しく設定されているか確認
 
 ### API制限について
 - **Gemini API無料枠**: 1分間に15リクエスト、1日1,500リクエスト

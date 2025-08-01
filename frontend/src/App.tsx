@@ -133,24 +133,6 @@ export default function App() {
             Reddit投稿から興味・価値観を分析し、パーソナライズされたギフトを提案
           </p>
           
-          <div className="stats-container">
-            <div className="stat-item">
-              <div className="stat-number">😊</div>
-              <div className="stat-label">喜ばれる</div>
-            </div>
-            <div className="stat-item">
-              <div className="stat-number">⚡</div>
-              <div className="stat-label">簡単</div>
-            </div>
-            <div className="stat-item">
-              <div className="stat-number">💝</div>
-              <div className="stat-label">特別感</div>
-            </div>
-            <div className="stat-item">
-              <div className="stat-number">🆓</div>
-              <div className="stat-label">無料</div>
-            </div>
-          </div>
         </header>
 
         <div className="form-container">
