@@ -3,29 +3,7 @@ import axios from 'axios';
 import { HeartProgress } from './HeartProgress';
 import { UserForm } from './components/UserForm';
 import { ResultDisplay } from './components/ResultDisplay';
-
-interface UserProfile {
-  interests: string[];
-  personality_traits: string[];
-  values: string[];
-}
-
-interface GiftRecommendation {
-  name: string;
-  reason: string;
-  category: string;
-  amazon_link?: string;
-  rakuten_link?: string;
-  yahoo_link?: string;
-  amazon_keywords?: string;
-  rakuten_keywords?: string;
-  yahoo_keywords?: string;
-}
-
-interface AnalysisResult {
-  user_profile: UserProfile;
-  gift_recommendations: GiftRecommendation[];
-}
+import { AnalysisResult, APIError } from './types';
 
 export default function App() {
   // State management

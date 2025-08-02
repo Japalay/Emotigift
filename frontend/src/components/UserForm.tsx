@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useCallback } from 'react';
 
 interface UserFormProps {
   redditId: string;
@@ -25,7 +25,7 @@ interface UserFormProps {
   getButtonDisabledReason: () => string | null;
 }
 
-export const UserForm: React.FC<UserFormProps> = ({
+const UserFormComponent: React.FC<UserFormProps> = ({
   redditId,
   setRedditId,
   budgetRange,
@@ -49,14 +49,14 @@ export const UserForm: React.FC<UserFormProps> = ({
   onSubmit,
   getButtonDisabledReason,
 }) => {
-  // 予算ボタンのクラス名を生成
-  const getBudgetButtonClass = (range: string) => {
+  // 予算ボタンのクラス名を生成（メモ化）
+  const getBudgetButtonClass = useCallback((range: string) => {
     const baseClasses = 'px-6 py-3 rounded-xl font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed';
     const activeClasses = 'bg-gradient-to-r from-rose-400 to-orange-400 text-white shadow-lg transform scale-105';
     const inactiveClasses = 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200';
     
     return `${baseClasses} ${budgetRange === range ? activeClasses : inactiveClasses}`;
-  };
+  }, [budgetRange]);
 
   // 予算タブ選択時の処理
   const handleBudgetRangeSelect = (range: string) => {
@@ -308,3 +308,5 @@ export const UserForm: React.FC<UserFormProps> = ({
     </form>
   );
 };
+
+export const UserForm = memo(UserFormComponent);

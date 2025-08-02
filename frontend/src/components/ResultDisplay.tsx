@@ -1,33 +1,11 @@
-import React from 'react';
-
-interface UserProfile {
-  interests: string[];
-  personality_traits: string[];
-  values: string[];
-}
-
-interface GiftRecommendation {
-  name: string;
-  reason: string;
-  category: string;
-  amazon_link?: string;
-  rakuten_link?: string;
-  yahoo_link?: string;
-  amazon_keywords?: string;
-  rakuten_keywords?: string;
-  yahoo_keywords?: string;
-}
-
-interface AnalysisResult {
-  user_profile: UserProfile;
-  gift_recommendations: GiftRecommendation[];
-}
+import React, { memo } from 'react';
+import { AnalysisResult } from '../types';
 
 interface ResultDisplayProps {
   result: AnalysisResult;
 }
 
-export const ResultDisplay: React.FC<ResultDisplayProps> = ({ result }) => {
+const ResultDisplayComponent: React.FC<ResultDisplayProps> = ({ result }) => {
   return (
     <div className="mt-8 space-y-8">
       <div className="bg-white/95 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8">
@@ -214,3 +192,5 @@ export const ResultDisplay: React.FC<ResultDisplayProps> = ({ result }) => {
     </div>
   );
 };
+
+export const ResultDisplay = memo(ResultDisplayComponent);

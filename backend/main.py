@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from datetime import datetime
 
 # サービスのインポート
-from reddit_service import RedditService
+from reddit_unified import UnifiedRedditService
 from gift_service import GiftService
 
 load_dotenv()
@@ -39,7 +39,7 @@ app.add_middleware(
 )
 
 # サービスのインスタンス化
-reddit_service = RedditService()
+reddit_service = UnifiedRedditService()
 gift_service = GiftService()
 
 @app.get("/")
@@ -95,7 +95,7 @@ async def analyze_reddit_user(
     
     try:
         # 1. Reddit投稿を取得
-        reddit_posts = await reddit_service.fetch_user_posts(reddit_id)
+        reddit_posts = await reddit_service.fetch_user_data(reddit_id)
         
         if not reddit_posts:
             raise HTTPException(

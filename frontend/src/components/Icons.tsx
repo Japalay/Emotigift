@@ -1,8 +1,5 @@
 import React from 'react';
-
-interface IconProps {
-  className?: string;
-}
+import { IconProps } from '../types';
 
 export const HeartIcon: React.FC<IconProps> = ({ className = "w-6 h-6" }) => (
   <svg

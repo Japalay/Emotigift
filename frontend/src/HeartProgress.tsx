@@ -1,10 +1,7 @@
 import { HeartIcon, SparklesIcon } from './components/Icons'
+import { ProgressState } from './types'
 
-interface HeartProgressProps {
-  progress: number
-  currentStep: string
-  isLoading: boolean
-}
+interface HeartProgressProps extends ProgressState {}
 
 export const HeartProgress = ({ progress, currentStep, isLoading }: HeartProgressProps) => {
   return (
