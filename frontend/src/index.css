@@ -132,3 +132,72 @@ code {
   position: absolute;
   bottom: 60%;
 }
+
+/* CSS Animations - framer-motion replacement */
+@keyframes sparkle {
+  0%, 100% {
+    transform: scale(0) rotate(0deg);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1) rotate(180deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-scale {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes text-pulse {
+  0%, 100% {
+    opacity: 0.8;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes float-heart {
+  0% {
+    transform: translateY(0px) scale(0.5);
+    opacity: 0;
+  }
+  33% {
+    transform: translateY(-20px) scale(1);
+    opacity: 1;
+  }
+  66% {
+    transform: translateY(-40px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-60px) scale(0.5);
+    opacity: 0;
+  }
+}
+
+.animate-sparkle {
+  animation: sparkle 2s ease-in-out infinite;
+}
+
+.animate-pulse-scale {
+  animation: pulse-scale 1.5s ease-in-out infinite;
+}
+
+.animate-text-pulse {
+  animation: text-pulse 1.5s ease-in-out infinite;
+}
+
+.animate-float-heart {
+  animation: float-heart 3s ease-in-out infinite;
+}

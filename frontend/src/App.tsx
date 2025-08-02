@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { HeartProgress } from './HeartProgress';
+import { UserForm } from './components/UserForm';
+import { ResultDisplay } from './components/ResultDisplay';
 
 interface UserProfile {
   interests: string[];
@@ -26,6 +28,7 @@ interface AnalysisResult {
 }
 
 export default function App() {
+  // State management
   const [redditId, setRedditId] = useState('');
   const [budgetRange, setBudgetRange] = useState('');
   const [minBudget, setMinBudget] = useState('1000');
@@ -41,36 +44,6 @@ export default function App() {
   const [budgetError, setBudgetError] = useState('');
   const [progress, setProgress] = useState(0);
   const [currentStep, setCurrentStep] = useState('');
-
-  // 予算ボタンのクラス名を生成
-  const getBudgetButtonClass = (range: string) => {
-    const baseClasses = 'px-6 py-3 rounded-xl font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed';
-    const activeClasses = 'bg-gradient-to-r from-rose-400 to-orange-400 text-white shadow-lg transform scale-105';
-    const inactiveClasses = 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200';
-    
-    return `${baseClasses} ${budgetRange === range ? activeClasses : inactiveClasses}`;
-  };
-
-  // 予算タブ選択時の処理
-  const handleBudgetRangeSelect = (range: string) => {
-    setBudgetRange(range);
-    switch (range) {
-      case 'プチギフト':
-        setMinBudget('1000');
-        setMaxBudget('5000');
-        break;
-      case '一般的':
-        setMinBudget('5000');
-        setMaxBudget('15000');
-        break;
-      case '特別な関係':
-        setMinBudget('15000');
-        setMaxBudget('50000');
-        break;
-      default:
-        break;
-    }
-  };
 
   // 予算のバリデーション
   const validateBudget = (min: string, max: string) => {
@@ -275,223 +248,30 @@ export default function App() {
         </header>
 
         <div className="max-w-4xl mx-auto">
-          <form onSubmit={handleSubmit} className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8 lg:p-10">
-            <div className="mb-8">
-              <label htmlFor="reddit-id" className="block text-lg font-semibold text-gray-700 mb-2">
-                Reddit ユーザー名を入力
-              </label>
-              <input
-                type="text"
-                id="reddit-id"
-                value={redditId}
-                onChange={(e) => setRedditId(e.target.value)}
-                placeholder="例: spez"
-                className="w-full px-4 py-3 text-lg border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 disabled:text-rose-400"
-                disabled={loading}
-              />
-            </div>
-
-            <div className="mb-8">
-              <div className="flex items-center mb-4">
-                <span className="text-2xl mr-2">💰</span>
-                <h3 className="text-xl font-semibold text-rose-800">予算範囲</h3>
-              </div>
-              <p className="text-sm text-rose-700 mb-4">
-                プリセットボタンをクリックするか、下の入力欄で金額を直接指定してください。
-                <br />
-                <small>※ 直接入力するとプリセット選択は解除されます</small>
-              </p>
-              
-              <div className="flex flex-wrap gap-4 mb-6">
-                <button
-                  type="button"
-                  className={getBudgetButtonClass('プチギフト')}
-                  onClick={() => handleBudgetRangeSelect('プチギフト')}
-                  disabled={loading}
-                >
-                  プチギフト
-                </button>
-                <button
-                  type="button"
-                  className={getBudgetButtonClass('一般的')}
-                  onClick={() => handleBudgetRangeSelect('一般的')}
-                  disabled={loading}
-                >
-                  一般的
-                </button>
-                <button
-                  type="button"
-                  className={getBudgetButtonClass('特別な関係')}
-                  onClick={() => handleBudgetRangeSelect('特別な関係')}
-                  disabled={loading}
-                >
-                  特別な関係
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-rose-700 mb-1">
-                    最小額（円）
-                  </label>
-                  <input
-                    type="number"
-                    value={minBudget}
-                    onChange={(e) => handleMinBudgetChange(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
-                    placeholder="1000"
-                    min="0"
-                    disabled={loading}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-rose-700 mb-1">
-                    最大額（円）
-                  </label>
-                  <input
-                    type="number"
-                    value={maxBudget}
-                    onChange={(e) => handleMaxBudgetChange(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
-                    placeholder="30000"
-                    min="0"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-              {budgetError && (
-                <p className="mt-2 text-sm text-red-600 flex items-center">
-                  <span className="mr-1">⚠️</span> {budgetError}
-                </p>
-              )}
-            </div>
-
-            <div className="mb-8">
-              <div className="flex items-center mb-4">
-                <span className="text-2xl mr-2">🎯</span>
-                <h3 className="text-xl font-semibold text-gray-700">その他の情報（任意）</h3>
-              </div>
-              <p className="text-sm text-gray-600 mb-4">
-                より精度の高い提案のために、追加情報を入力できます。
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-rose-700 mb-1">
-                    関係性
-                  </label>
-                  <select
-                    value={relationship}
-                    onChange={(e) => setRelationship(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
-                    disabled={loading}
-                  >
-                    <option value="">選択してください</option>
-                    <option value="恋人・パートナー">恋人・パートナー</option>
-                    <option value="親友">親友</option>
-                    <option value="友人">友人</option>
-                    <option value="家族">家族</option>
-                    <option value="同僚・仕事仲間">同僚・仕事仲間</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-rose-700 mb-1">
-                    性別
-                  </label>
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
-                    disabled={loading}
-                  >
-                    <option value="">選択してください</option>
-                    <option value="男性">男性</option>
-                    <option value="女性">女性</option>
-                    <option value="その他">その他</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-rose-700 mb-1">
-                    年代
-                  </label>
-                  <select
-                    value={age}
-                    onChange={(e) => setAge(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
-                    disabled={loading}
-                  >
-                    <option value="">選択してください</option>
-                    <option value="10代">10代</option>
-                    <option value="20代">20代</option>
-                    <option value="30代">30代</option>
-                    <option value="40代">40代</option>
-                    <option value="50代以上">50代以上</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-rose-700 mb-1">
-                    シーン
-                  </label>
-                  <select
-                    value={occasion}
-                    onChange={(e) => setOccasion(e.target.value)}
-                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
-                    disabled={loading}
-                  >
-                    <option value="">選択してください</option>
-                    <option value="誕生日">誕生日</option>
-                    <option value="クリスマス">クリスマス</option>
-                    <option value="記念日">記念日</option>
-                    <option value="お祝い">お祝い</option>
-                    <option value="感謝・お礼">感謝・お礼</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* 追加情報入力セクション */}
-            <div className="mb-8">
-              <div className="flex items-center mb-4">
-                <span className="text-2xl mr-2">📝</span>
-                <h3 className="text-xl font-semibold text-gray-700">その人に関する追加情報（任意）</h3>
-              </div>
-              <p className="text-sm text-rose-700 mb-4">
-                💡 その人の趣味、最近の出来事、好きなもの、ライフスタイルなど、プレゼント選びに役立つ情報があれば自由に入力してください
-                <br />
-                <small className="text-rose-600">※ 最大500文字まで入力可能です</small>
-              </p>
-              
-              <textarea
-                value={additionalInfo}
-                onChange={(e) => setAdditionalInfo(e.target.value)}
-                className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 resize-y min-h-[120px]"
-                placeholder="例: 最近転職した、猫を飼っている、映画好き、コーヒーにこだわりがある、アウトドアが趣味、キャンプ用品を集めている、など..."
-                disabled={loading}
-                maxLength={500}
-              />
-              
-              {/* 文字数カウンター */}
-              <div className="flex justify-end mt-2">
-                <span className="text-xs text-rose-500">
-                  {additionalInfo.length}/500文字
-                </span>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading || !!getButtonDisabledReason()}
-              className="w-full py-4 rounded-xl font-semibold text-white bg-gradient-to-r from-rose-400 to-orange-400 hover:from-rose-500 hover:to-orange-500 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg"
-            >
-              {loading ? '分析中...' : 'AIプレゼント分析を開始'}
-            </button>
-
-            {getButtonDisabledReason() && !loading && (
-              <p className="mt-2 text-sm text-rose-700 text-center">
-                💡 {getButtonDisabledReason()}
-              </p>
-            )}
-          </form>
+          <UserForm
+            redditId={redditId}
+            setRedditId={setRedditId}
+            budgetRange={budgetRange}
+            setBudgetRange={setBudgetRange}
+            minBudget={minBudget}
+            setMinBudget={handleMinBudgetChange}
+            maxBudget={maxBudget}
+            setMaxBudget={handleMaxBudgetChange}
+            relationship={relationship}
+            setRelationship={setRelationship}
+            gender={gender}
+            setGender={setGender}
+            age={age}
+            setAge={setAge}
+            occasion={occasion}
+            setOccasion={setOccasion}
+            additionalInfo={additionalInfo}
+            setAdditionalInfo={setAdditionalInfo}
+            budgetError={budgetError}
+            loading={loading}
+            onSubmit={handleSubmit}
+            getButtonDisabledReason={getButtonDisabledReason}
+          />
 
           {loading && (
             <div className="mt-6 bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg border border-rose-100 p-4 max-w-md mx-auto">
@@ -509,191 +289,7 @@ export default function App() {
             </div>
           )}
 
-          {result && (
-            <div className="mt-8 space-y-8">
-              <div className="bg-white/95 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8">
-                <h2 className="text-2xl font-bold text-rose-900 mb-6 flex items-center">
-                  <span className="mr-3">👤</span>
-                  ユーザープロフィール分析
-                </h2>
-                
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="bg-gradient-to-br from-rose-50 to-orange-50 rounded-2xl p-6 border border-rose-100">
-                    <h3 className="text-lg font-semibold text-rose-800 mb-4 flex items-center">
-                      <span className="mr-2">✨</span>
-                      興味・関心
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      {result.user_profile.interests.map((interest, index) => (
-                        <span 
-                          key={index} 
-                          className="px-3 py-2 bg-white text-rose-700 rounded-xl text-sm font-medium shadow-sm border border-rose-200 break-words max-w-full"
-                          style={{ wordBreak: 'break-word', hyphens: 'auto' }}
-                        >
-                          {interest}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-2xl p-6 border border-orange-100">
-                    <h3 className="text-lg font-semibold text-orange-800 mb-4 flex items-center">
-                      <span className="mr-2">🎯</span>
-                      性格・特徴
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      {result.user_profile.personality_traits.map((trait, index) => (
-                        <span 
-                          key={index} 
-                          className="px-3 py-2 bg-white text-orange-700 rounded-xl text-sm font-medium shadow-sm border border-orange-200 break-words max-w-full"
-                          style={{ wordBreak: 'break-word', hyphens: 'auto' }}
-                        >
-                          {trait}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="bg-gradient-to-br from-amber-50 to-yellow-50 rounded-2xl p-6 border border-amber-100">
-                    <h3 className="text-lg font-semibold text-amber-800 mb-4 flex items-center">
-                      <span className="mr-2">💎</span>
-                      価値観
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      {result.user_profile.values.map((value, index) => (
-                        <span 
-                          key={index} 
-                          className="px-3 py-2 bg-white text-amber-700 rounded-xl text-sm font-medium shadow-sm border border-amber-200 break-words max-w-full"
-                          style={{ wordBreak: 'break-word', hyphens: 'auto' }}
-                        >
-                          {value}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white/95 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8">
-                <h2 className="text-2xl font-bold text-rose-900 mb-6 flex items-center">
-                  <span className="mr-3">🎁</span>
-                  AIおすすめプレゼント
-                </h2>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {result.gift_recommendations.map((gift, index) => (
-                    <div 
-                      key={index} 
-                      className="relative bg-gradient-to-br from-rose-50 to-orange-50 rounded-3xl p-6 shadow-xl hover:shadow-2xl transition-all duration-300 border-2 border-rose-100 hover:border-rose-200 transform hover:scale-[1.02]"
-                    >
-                      {/* 最推奨バッジ */}
-                      {index === 0 && (
-                        <div className="absolute -top-3 -right-3 bg-gradient-to-r from-yellow-400 to-orange-400 text-white text-xs font-bold px-3 py-1 rounded-full shadow-lg">
-                          最推奨
-                        </div>
-                      )}
-                      
-                      {/* ランキング番号 */}
-                      <div className="flex items-start justify-between mb-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-gradient-to-r from-rose-400 to-pink-400 text-white rounded-full flex items-center justify-center font-bold text-sm">
-                            {index + 1}
-                          </div>
-                          <div>
-                            <h3 className="text-xl font-bold text-rose-900 leading-tight">{gift.name}</h3>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* カテゴリと価格帯 */}
-                      <div className="flex items-center gap-2 mb-4">
-                        <span className="inline-block px-3 py-1 bg-gradient-to-r from-orange-100 to-rose-100 text-orange-700 rounded-full text-xs font-medium border border-orange-200">
-                          📦 カテゴリ
-                        </span>
-                        <span className="text-rose-700 font-medium text-sm">
-                          {gift.category}
-                        </span>
-                      </div>
-                      
-                      {/* 推薦理由セクション */}
-                      <div className="bg-white/80 backdrop-blur-sm rounded-2xl p-4 mb-6 border border-rose-100">
-                        <div className="flex items-center gap-2 mb-3">
-                          <span className="text-pink-500">💝</span>
-                          <span className="text-sm font-semibold text-rose-700">推薦理由</span>
-                        </div>
-                        <div className="text-rose-800 text-sm leading-relaxed">
-                          {gift.reason.split('。').filter(sentence => sentence.trim()).slice(0, 2).map((sentence, sentenceIndex) => (
-                            <p key={sentenceIndex} className="mb-2 last:mb-0">
-                              {sentence.trim()}。
-                            </p>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* 特別なポイント */}
-                      <div className="bg-gradient-to-r from-yellow-50 to-orange-50 rounded-xl p-3 mb-6 border border-yellow-200">
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="text-yellow-600">✨</span>
-                          <span className="text-xs font-semibold text-yellow-700">特別なポイント</span>
-                        </div>
-                        <p className="text-yellow-800 text-xs">
-                          {index === 0 ? "誕生日をより楽しく過ごせる" : 
-                           index === 1 ? "実用性と特別感を両立" : 
-                           "サプライズ効果抜群"}
-                        </p>
-                      </div>
-                      
-                      {/* ショッピングボタン */}
-                      <div className="flex flex-col gap-2">
-                        {gift.amazon_link && (
-                          <a 
-                            href={gift.amazon_link} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="w-full py-3 px-4 bg-gradient-to-r from-orange-400 to-red-400 hover:from-orange-500 hover:to-red-500 text-white rounded-xl font-medium text-center transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
-                          >
-                            <span className="text-lg">🛒</span>
-                            Amazonで探す
-                          </a>
-                        )}
-                        {gift.rakuten_link && (
-                          <a 
-                            href={gift.rakuten_link} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="w-full py-3 px-4 bg-gradient-to-r from-red-500 to-pink-500 hover:from-red-600 hover:to-pink-600 text-white rounded-xl font-medium text-center transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
-                          >
-                            <span className="text-lg">🛍️</span>
-                            楽天で探す
-                          </a>
-                        )}
-                        {gift.yahoo_link && (
-                          <a 
-                            href={gift.yahoo_link} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            className="w-full py-3 px-4 bg-gradient-to-r from-purple-500 to-indigo-500 hover:from-purple-600 hover:to-indigo-600 text-white rounded-xl font-medium text-center transition-all shadow-lg hover:shadow-xl flex items-center justify-center gap-2"
-                          >
-                            <span className="text-lg">🔍</span>
-                            Yahoo!で探す
-                          </a>
-                        )}
-                      </div>
-                      
-                      {/* 検索キーワード表示 */}
-                      <div className="mt-4 pt-4 border-t border-rose-200">
-                        <div className="flex items-center gap-2 text-xs text-rose-600">
-                          <span>🔍</span>
-                          <span>検索キーワード: 「{gift.amazon_keywords || gift.name}」</span>
-                        </div>
-                        <p className="text-xs text-rose-500 mt-1">※外部サイトに遷移します。価格や在庫状況は各サイトでご確認ください。</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+          {result && <ResultDisplay result={result} />}
         </div>
 
         <footer className="mt-16 text-center text-rose-700">
