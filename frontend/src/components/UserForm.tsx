@@ -293,11 +293,30 @@ const UserFormComponent: React.FC<UserFormProps> = ({
           <label className="block text-lg font-semibold text-gray-700 mb-2">
             LINEチャット履歴をアップロード
           </label>
-          <p className="text-sm text-gray-600 mb-4">
-            スマホ: "Chat history with ○○.txt"<br />
-            PC: "[LINE]○○.txt"<br />
-            <small className="text-rose-600">※ ファイルは保存されず、一時的な分析のみに使用されます</small>
-          </p>
+          <div className="text-sm text-gray-600 mb-4 bg-blue-50 p-4 rounded-lg">
+            <h4 className="font-semibold text-blue-800 mb-3">📝 LINEファイルの準備方法</h4>
+            
+            <div className="mb-3">
+              <strong className="text-blue-700">1. LINEからエクスポート</strong>
+              <ul className="ml-4 mt-1 text-xs list-disc">
+                <li><strong>スマホ</strong>: トーク画面 → 右上の「≡」→「その他」→「トーク履歴を送信」</li>
+                <li><strong>PC</strong>: チャットルーム → 右上の「⋯」→「トークを保存」</li>
+                <li>メール等で自分に送信</li>
+              </ul>
+            </div>
+            
+            <div className="mb-3">
+              <strong className="text-blue-700">2. テキストファイルをアップロード</strong>
+              <ul className="ml-4 mt-1 text-xs list-disc">
+                <li>ファイル名例: <code className="bg-gray-100 px-1 rounded">Chat history with ○○（名前）.txt</code>, <code className="bg-gray-100 px-1 rounded">[LINE]○○（名前）.txt</code></li>
+                <li>ファイル名に相手の名前が含まれない場合、チャット内容から自動判定します</li>
+              </ul>
+            </div>
+            
+            <div className="text-xs text-rose-600 bg-rose-50 p-2 rounded mt-3">
+              <strong>プライバシー保護:</strong> ファイルは保存されず、一時的な分析のみに使用されます
+            </div>
+          </div>
           
           <div
             className="w-full border-2 border-dashed border-rose-300 rounded-xl p-8 text-center transition-colors hover:border-rose-400 hover:bg-rose-50/50"
@@ -370,16 +389,20 @@ const UserFormComponent: React.FC<UserFormProps> = ({
               <strong className="text-blue-700">2. ZIPファイルを解凍</strong>
               <ul className="ml-4 mt-1 text-xs list-disc">
                 <li>AndroidやiOSでも標準で解凍可能</li>
-                <li>解凍後、<code className="bg-gray-100 px-1 rounded">_chat.txt</code> または <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with ○○.txt</code> を確認</li>
+                <li>解凍後、<code className="bg-gray-100 px-1 rounded">_chat.txt</code> または <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with ○○（名前）.txt</code> を確認</li>
               </ul>
             </div>
             
             <div>
               <strong className="text-blue-700">3. テキストファイルをアップロード</strong>
               <ul className="ml-4 mt-1 text-xs list-disc">
-                <li>ファイル名例: <code className="bg-gray-100 px-1 rounded">_chat.txt</code>, <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with まるまる.txt</code></li>
+                <li>ファイル名例: <code className="bg-gray-100 px-1 rounded">_chat.txt</code>, <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with ○○（名前）.txt</code></li>
                 <li>ファイル名に相手の名前が含まれない場合、チャット内容から自動判定します</li>
               </ul>
+            </div>
+            
+            <div className="text-xs text-rose-600 bg-rose-50 p-2 rounded mt-3">
+              <strong>プライバシー保護:</strong> ファイルは保存されず、一時的な分析のみに使用されます
             </div>
           </div>
           

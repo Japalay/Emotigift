@@ -167,13 +167,13 @@ def parse_line_chat(chat_content: str) -> tuple[str, str]:
             target_person = line.replace('分析対象: ', '').strip()
             break
         elif 'Chat history with' in line:
-            # "Chat history with ○○" -> "○○"
+            # "Chat history with ○○（名前）" -> "○○（名前）"
             match = re.search(r'Chat history with (.+)', line)
             if match:
                 target_person = match.group(1).strip()
                 break
         elif line.startswith('[LINE]') and line.endswith('.txt'):
-            # "[LINE]○○.txt" -> "○○"
+            # "[LINE]○○（名前）.txt" -> "○○（名前）"
             match = re.search(r'\[LINE\](.+)\.txt', line)
             if match:
                 target_person = match.group(1).strip()
@@ -282,8 +282,8 @@ def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
             continue
             
         # WhatsAppの形式を解析
-        # PC形式: "[21/07/2025, 2:39:34 PM] ○○: ‎Messages and calls are..."
-        # スマホ形式: "21/07/2025, 14:39 - ○○: メッセージ内容"
+        # PC形式: "[21/07/2025, 2:39:34 PM] ○○（名前）: ‎Messages and calls are..."
+        # スマホ形式: "21/07/2025, 14:39 - ○○（名前）: メッセージ内容"
         
         # 時刻パターンを検出（特殊なスペース文字も考慮）
         time_patterns = [
