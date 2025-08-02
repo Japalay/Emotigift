@@ -181,10 +181,8 @@ export default function App() {
       if (age) params.append('age', age);
       if (occasion) params.append('occasion', occasion);
       
-      const apiUrl = process.env.NODE_ENV === 'production' 
-        ? process.env.REACT_APP_API_URL || 'https://emotigift-backend.onrender.com'
-        : 'http://localhost:8000';
-      const response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);
+      const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+      const response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);      
       
       // すべてのタイマーをクリア
       clearInterval(progressInterval);
