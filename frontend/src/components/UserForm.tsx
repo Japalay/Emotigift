@@ -184,20 +184,25 @@ const UserFormComponent: React.FC<UserFormProps> = ({
         let targetName = '';
         
         // ファイル名から相手の名前を抽出（重複ファイル名対応）
+        console.log('ZIPファイル名:', file.name); // デバッグ用
         let match = file.name.match(/WhatsApp Chat - (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
         if (match) {
           targetName = match[1];
+          console.log('抽出されたターゲット名 (pattern 1):', targetName); // デバッグ用
         } else {
           match = file.name.match(/WhatsApp Chat with (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
           if (match) {
             targetName = match[1];
+            console.log('抽出されたターゲット名 (pattern 2):', targetName); // デバッグ用
           }
         }
         
         // ZIP内のテキストファイルを検索
         for (const fileName in zipContent.files) {
+          console.log('ZIP内のファイル:', fileName); // デバッグ用
           if (fileName.endsWith('_chat.txt') || fileName.includes('WhatsApp Chat with')) {
             chatTextFile = zipContent.files[fileName];
+            console.log('見つかったチャットファイル:', fileName); // デバッグ用
             break;
           }
         }
@@ -208,7 +213,9 @@ const UserFormComponent: React.FC<UserFormProps> = ({
         }
         
         const textContent = await chatTextFile.async('text');
+        console.log('テキスト内容の最初の100文字:', textContent.substring(0, 100)); // デバッグ用
         const contentWithTarget = `分析対象: ${targetName}\n${textContent}`;
+        console.log('最終的なコンテンツの最初の100文字:', contentWithTarget.substring(0, 100)); // デバッグ用
         setWhatsappChatContent(contentWithTarget);
         
       } else if (file.name.endsWith('.txt')) {
