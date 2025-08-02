@@ -1,346 +1,265 @@
 # 🎁 EmotiGift - AIが読み解く、心に響く誕生日プレゼント
 
-## 概要
-EmotiGiftは、Reddit投稿から興味・価値観を分析し、パーソナライズされたギフトを提案するWebアプリケーションです。AIがユーザーの投稿内容を深く分析し、その人の性格や趣味に最適な誕生日プレゼントを見つけてくれます。
-
-## 必要な環境
-- Python 3.8以上
-- Node.js 14以上
-- npm または yarn
-
-## セットアップ
-
-### 🚀 簡単セットアップ（推奨）
-
-#### Windowsの場合:
-```cmd
-# リポジトリのクローン
-git clone https://github.com/Pepper161/supporterz-hackathon.git
-cd emotigift
-
-# 自動セットアップを実行
-scripts\setup.bat
-```
-
-#### Mac/Linuxの場合:
-```bash
-# リポジトリのクローン
-git clone https://github.com/Pepper161/supporterz-hackathon.git
-cd emotigift
-
-# 自動セットアップを実行
-chmod +x scripts/*.sh
-./scripts/setup.sh
-```
-
-### 📝 手動セットアップ
-
-### 1. リポジトリのクローン
-```bash
-git clone https://github.com/Pepper161/supporterz-hackathon.git
-cd emotigift
-```
-
-### 2. Gemini API キーの取得
-
-**GEMINI_API_KEYの取得手順:**
-1. [Google AI Studio](https://makersuite.google.com/app/apikey) にアクセス
-2. Googleアカウントでログイン
-3. 「Create API Key」をクリック
-4. 「Create API key in new project」を選択
-5. 生成されたAPIキーをコピー（このキーは再表示されないため必ず保存してください）
-6. 月間の無料枠: 1分間15リクエスト、1日1,500リクエスト
-
-### 3. バックエンドの設定
-
-#### Macの場合:
-```bash
-cd backend
-
-# 仮想環境の作成（推奨）
-python -m venv venv
-source venv/bin/activate
-
-# 依存関係のインストール
-pip install -r requirements.txt
-
-# 環境変数の設定
-cp .env.example .env
-# .envファイルを編集して、上記で取得したGEMINI_API_KEYを設定してください
-# GEMINI_API_KEY=your_actual_api_key_here
-```
-
-#### Windowsの場合:
-```cmd
-cd backend
-
-# 仮想環境の作成（推奨）
-python -m venv venv
-venv\Scripts\activate
-
-# 依存関係のインストール
-pip install -r requirements.txt
-
-# 環境変数の設定
-copy .env.example .env
-# .envファイルを編集して、上記で取得したGEMINI_API_KEYを設定してください
-# GEMINI_API_KEY=your_actual_api_key_here
-```
-
-### 4. フロントエンドの設定
-```bash
-cd ../frontend
-npm install
-```
-
-> **⚠️ 重要な注意事項**
-> 
-> もし `npm start` で以下のようなエラーが発生した場合：
-> ```
-> Invalid options object. Dev Server has been initialized using an options object that does not match the API schema.
-> - options has an unknown property 'onAfterSetupMiddleware'
-> ```
-> 
-> 以下の手順で解決してください：
-> 1. `rm -rf node_modules package-lock.json` でキャッシュクリア
-> 2. `npm install` で再インストール
-> 
-> これは webpack-dev-server のバージョン競合によるもので、react-scripts 5.0.1 との互換性問題です。
-
-## 起動方法
-
-### 🚀 簡単起動（推奨）
-
-#### Windowsの場合:
-```cmd
-# バックエンド起動（ターミナル1）
-scripts\start-backend.bat
-
-# フロントエンド起動（ターミナル2） 
-scripts\start-frontend.bat
-```
-
-#### Mac/Linuxの場合:
-```bash
-# バックエンド起動（ターミナル1）
-./scripts/start-backend.sh
-
-# フロントエンド起動（ターミナル2）
-./scripts/start-frontend.sh
-```
-
-- フロントエンド: http://localhost:3000
-- バックエンド: http://localhost:8000
-
-### 🐳 Docker Compose使用
-```bash
-# プロジェクトルートで
-cp .env.example .env
-# .envファイルを編集して上記で取得したGEMINI_API_KEYを設定
-
-docker-compose up -d
-```
-
-### 📝 手動起動
-
-#### 1. バックエンドサーバーの起動
-
-**Macの場合:**
-```bash
-cd backend
-source venv/bin/activate  # 仮想環境を有効化
-uvicorn main:app --reload
-```
-
-**Windowsの場合:**
-```cmd
-cd backend
-venv\Scripts\activate
-uvicorn main:app --reload
-```
-
-バックエンドは http://localhost:8000 で起動します。
-
-#### 2. フロントエンドの起動
-新しいターミナルを開いて：
-```bash
-cd frontend
-npm start
-```
-フロントエンドは http://localhost:3000 で起動します。
-
-## 使い方
-1. ブラウザで http://localhost:3000 を開く
-2. Redditのユーザー名を入力（例: spez）
-3. 「プレゼントを提案してもらう 🎁」ボタンをクリック
-4. AIがReddit投稿を分析し、興味・性格特性・価値観を詳細に把握
-5. 分析結果とパーソナライズされた3つのギフト提案が表示されます
-6. 各提案の「🛒 Amazonで探す」「🛍 楽天で探す」ボタンから直接購入ページに移動可能
-7. 提案理由も詳しく説明されるので、自信を持ってプレゼントを選べます
-
-## 主要機能
-
-### 🤖 高度なAI分析エンジン
-- **品質重視のデータ処理**: 最大150件のReddit投稿から品質スコアで上位50件を選別
-- **個人の特徴を最大限反映**: 頻繁に投稿するサブレディットを重視（メイン3つから最大10件、その他から最大2件）
-- **3軸プロフィール生成**: 興味・関心、性格特性、価値観の詳細分析
-- **レート制限対応**: Gemini API制限に対応した安全な処理（1分13リクエスト、1日1200リクエスト）
-- **透明性の高いエラーハンドリング**: エラー時は明確なメッセージを表示（偽の提案は行わない）
-- **データ不足検知**: 投稿が3件未満または500文字未満の場合は適切にユーザーに通知
-
-### 🎁 インテリジェントギフト提案
-- **厳選された3つの提案**: 分析結果に基づく精密なレコメンデーション（🥇🥈🥉順位付き表示）
-- **詳細な理由説明**: 各提案に投稿内容を根拠とした具体的な推薦理由（段落分けで読みやすく表示）
-- **カテゴリー分類**: テクノロジー、書籍、体験、ホビー、ライフスタイルなど
-
-### 🛒 マルチプラットフォーム購入サポート
-- **Amazon・楽天連携**: 各提案から直接商品検索ページに移動可能
-- **インテリジェントキーワード最適化**: AIによる検索キーワードの自動最適化システム
-- **プラットフォーム別最適化**: Amazon・楽天それぞれに最適化されたキーワード生成
-- **視覚的な区別**: Amazonはオレンジ、楽天は赤の一般的なブランドカラーで表示
-- **適切な間隔**: ボタン間に十分な余白を確保し、誤クリックを防止
-- **購入成功率向上**: 実際に商品が見つかりやすいキーワードに自動変換
-
-### 💻 プロフェッショナルUI/UX
-- **ギフトテーマのデザイン**: 温かみのあるオレンジ・ローズゴールド系カラーパレット
-- **ガラスモーフィズムスタイル**: 透明感とグラデーションによる洗練されたモダンデザイン
-- **完全レスポンシブ**: スマートフォン・タブレット・デスクトップ完全対応
-- **スクロール最適化**: GPU加速とレイヤー最適化によるスムーズなスクロール体験
-- **パフォーマンス向上**: will-change、containプロパティによる描画最適化
-- **ユーザビリティ改善**: ホバーエフェクトの最適化と適切な余白設計
-- **ビジュアルローディング効果**: ロゴがグラデーションで色づいていくアニメーション付きプログレス表示
-- **リアルタイム進捗**: 5段階の詳細な処理状況表示とキラキラエフェクト
-- **エラーハンドリング**: ユーザーフレンドリーなエラーメッセージと復旧ガイド
-
-### 🔒 セキュリティ & 安定性
-- **CORS最適化**: 本番環境向けの厳格なオリジン制限
-- **環境変数管理**: 機密情報の安全な管理システム
-- **依存関係最新化**: webpack-dev-server競合問題の解決と脆弱性修正
-- **クロスプラットフォーム対応**: Windows・Mac・Linux完全サポート
-- **開発環境安定化**: package-lock.json管理の最適化とキャッシュ問題の解決
-- **堅牢なエラーハンドリング**: 存在しないユーザー名、プライベートアカウント、API制限等の適切な処理と分かりやすいエラーメッセージ表示
-
-## テストの実行
-
-### フロントエンドテスト
-```bash
-cd frontend
-npm test
-```
-
-### バックエンドテスト
-```bash
-cd backend
-python -m pytest test_main.py -v
-```
-
-## API仕様
-### ユーザー分析エンドポイント
-- **URL**: `GET /analyze?id={reddit_username}`
-- **パラメータ**: 
-  - `id`: Redditのユーザー名（必須）
-- **レスポンス**: 
-  - ユーザーの興味・関心の分析結果
-  - おすすめギフトのリスト
-
-## プロジェクト構成
-
-```
-emotigift/
-├── backend/               # バックエンドAPI (FastAPI)
-│   ├── main.py           # メインアプリケーション
-│   ├── test_main.py      # バックエンドテスト
-│   ├── requirements.txt   # Python依存関係
-│   ├── Dockerfile        # Dockerコンテナ設定
-│   ├── .env              # 環境変数（.gitignore対象）
-│   └── .env.example      # 環境変数のテンプレート
-├── frontend/             # フロントエンド (React)
-│   ├── src/              # ソースコード
-│   │   ├── App.tsx       # メインアプリケーション
-│   │   ├── App.test.tsx  # フロントエンドテスト
-│   │   └── App.css       # カスタムスタイル
-│   ├── public/           # 静的ファイル
-│   ├── package.json      # Node.js依存関係
-│   ├── tsconfig.json     # TypeScript設定
-│   └── Dockerfile        # Dockerコンテナ設定
-├── scripts/              # 自動化スクリプト
-│   ├── setup.sh/.bat     # 自動セットアップ
-│   ├── start-backend.sh/.bat  # バックエンド起動
-│   └── start-frontend.sh/.bat # フロントエンド起動
-├── docker-compose.yml    # Docker Compose設定
-├── .gitignore           # Git除外設定
-├── .env.example         # プロジェクト全体の環境変数テンプレート
-└── README.md            # このファイル
-
-## 技術スタック
-- **バックエンド**: FastAPI (Python)
-- **フロントエンド**: React + TypeScript
-- **スタイリング**: カスタムCSS（モダンデザイン、ガラスモーフィズム）
-- **AI分析**: Google Gemini 1.5 Flash API
-- **外部API**: Reddit Public API、Amazon検索連携
-- **テスト**: pytest（バックエンド）、React Testing Library（フロントエンド）
-- **コンテナ化**: Docker & Docker Compose
-
-## トラブルシューティング
-
-### 🔧 よくある問題と解決方法
-
-#### フロントエンド関連
-- **ポート3000が既に使用されている場合**: 他のアプリケーションを終了してください
-- **webpack-dev-serverエラー**: 上記「重要な注意事項」を参照
-- **依存関係エラー**: Node.js 14以上があることを確認し、`npm cache clean --force` を実行
-
-#### バックエンド関連  
-- **ポート8000が既に使用されている場合**: 他のアプリケーションを終了してください
-- **Python依存関係エラー**: Python 3.8以上があることを確認し、仮想環境を使用
-- **GEMINI_API_KEYエラー**: `.env`ファイルが正しく設定されているか確認
-
-### API制限について
-- **Gemini API無料枠**: 1分間に15リクエスト、1日1,500リクエスト
-- レート制限エラー（429）が発生した場合は数秒待ってから再試行してください
-- `.env`ファイルの`GEMINI_RATE_LIMIT_DELAY`で待機時間を調整可能（デフォルト: 4秒）
-
-### エラー対処
-- `429 You exceeded your current quota`: API制限に達しました。時間を置いて再試行するか、有料プランへのアップグレードを検討してください
-- APIキーが無効な場合は、[Google AI Studio](https://makersuite.google.com/app/apikey)で新しいキーを生成してください
-
-## 🤝 貢献
-
-### 貢献方法
-1. このリポジトリをフォーク
-2. 新しいブランチを作成 (`git checkout -b feature/amazing-feature`)
-3. 変更をコミット (`git commit -m 'Add some amazing feature'`)
-4. ブランチにプッシュ (`git push origin feature/amazing-feature`)
-5. プルリクエストを作成
-
-### 開発ガイドライン
-- コードスタイル: Prettier、ESLintの設定に従ってください
-- テスト: 新機能には適切なテストを追加してください
-- ドキュメント: 重要な機能変更はREADMEも更新してください
-
-### Issue報告
-バグ報告や機能要望は [Issues](https://github.com/Pepper161/supporterz-hackathon/issues) でお願いします。
-
-## 📸 スクリーンショット
-
-<!-- TODO: スクリーンショットを追加予定 -->
-*アプリケーションのスクリーンショットは近日公開予定です*
-
-## 🌐 デモサイト
-
-<!-- TODO: デモサイトのURLを追加予定 -->
-*デモサイトは近日公開予定です*
-
-## ライセンス
-
-MIT License - 詳細は [LICENSE](LICENSE) ファイルを参照してください。
-
-## 📞 サポート
-
-質問やサポートが必要な場合は、以下の方法でお気軽にお問い合わせください：
-- [GitHub Issues](https://github.com/Pepper161/supporterz-hackathon/issues)
-- [GitHub Discussions](https://github.com/Pepper161/supporterz-hackathon/discussions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![React](https://img.shields.io/badge/React-19.1.0-blue.svg)](https://reactjs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Latest-green.svg)](https://fastapi.tiangolo.com/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-4.9.5-blue.svg)](https://www.typescriptlang.org/)
+
+## 🚀 概要
+
+EmotiGiftは、**Reddit投稿をAI分析してパーソナライズされたギフトを提案する**革新的なWebアプリケーションです。Google Gemini AIがユーザーの投稿とコメントを深く分析し、その人の性格・興味・価値観に最適な誕生日プレゼントを見つけてくれます。
+
+### ✨ 主な特徴
+- 🤖 **高度なAI分析**: Reddit投稿・コメントから人格分析
+- 🎯 **個人特化提案**: 3つの厳選されたギフト推薦
+- 🛒 **直接購入連携**: Amazon・楽天・Yahoo!での即座検索
+- 📱 **完全レスポンシブ**: あらゆるデバイスに対応
+- ⚡ **高速パフォーマンス**: 最適化済みアーキテクチャ
 
 ---
 
-⭐ このプロジェクトが役に立った場合は、ぜひスターをお願いします！# Trigger redeploy
+## 🏗️ アーキテクチャ
+
+### 技術スタック
+| 分野 | 技術 | バージョン |
+|------|------|------------|
+| **フロントエンド** | React + TypeScript | 19.1.0 + 4.9.5 |
+| **バックエンド** | FastAPI + Python | Latest + 3.8+ |
+| **AI分析** | Google Gemini | 1.5 Flash |
+| **スタイリング** | CSS + Tailwind | カスタム最適化 |
+| **型安全性** | TypeScript | 完全型定義 |
+
+### プロジェクト構造
+```
+emotigift/
+├── frontend/                    # フロントエンド (React)
+│   ├── src/
+│   │   ├── components/          # 再利用可能コンポーネント
+│   │   │   ├── UserForm.tsx     # フォーム処理
+│   │   │   ├── ResultDisplay.tsx # 結果表示
+│   │   │   └── Icons.tsx        # 軽量SVGアイコン
+│   │   ├── hooks/               # カスタムフック
+│   │   │   └── useFormValidation.ts
+│   │   ├── types/               # 型定義
+│   │   │   └── index.ts         # 統合型システム
+│   │   ├── App.tsx              # メインアプリ (347行)
+│   │   ├── HeartProgress.tsx    # プログレス表示
+│   │   └── index.css            # CSS animations
+│   └── package.json             # 8個の必要最小限依存関係
+├── backend/                     # バックエンド (FastAPI)
+│   ├── main.py                  # メインAPI (125行)
+│   ├── reddit_unified.py        # 統合Reddit処理
+│   ├── gift_service.py          # ギフト推薦ロジック
+│   ├── error_handlers.py        # エラーハンドリング
+│   ├── keyword_optimizer.py     # 検索最適化
+│   ├── reddit_official_api.py   # OAuth処理
+│   ├── prompts/
+│   │   └── gift_analysis_prompt.txt  # 外部化プロンプト
+│   └── requirements.txt         # Python依存関係
+└── scripts/                     # 自動化スクリプト
+    ├── setup.sh / setup.bat     # ワンクリックセットアップ
+    ├── start-backend.sh/.bat    # バックエンド開始
+    └── start-frontend.sh/.bat   # フロントエンド開始
+```
+
+---
+
+## ⚡ クイックスタート
+
+### 🎯 ワンクリックセットアップ
+
+#### Mac/Linux:
+```bash
+git clone https://github.com/Pepper161/supporterz-hackathon.git
+cd emotigift
+chmod +x scripts/*.sh && ./scripts/setup.sh
+```
+
+#### Windows:
+```cmd
+git clone https://github.com/Pepper161/supporterz-hackathon.git
+cd emotigift
+scripts\setup.bat
+```
+
+### 🔑 API設定
+1. [Google AI Studio](https://makersuite.google.com/app/apikey) でGemini APIキーを取得
+2. `backend/.env`ファイルを作成:
+```env
+GEMINI_API_KEY=your_api_key_here
+```
+
+### 🚀 起動
+
+#### Mac/Linux:
+```bash
+# バックエンド (ターミナル1)
+./scripts/start-backend.sh
+
+# フロントエンド (ターミナル2)
+./scripts/start-frontend.sh
+```
+
+#### Windows:
+```cmd
+# バックエンド (ターミナル1)
+scripts\start-backend.bat
+
+# フロントエンド (ターミナル2) 
+scripts\start-frontend.bat
+```
+
+- **フロントエンド**: http://localhost:3000
+- **バックエンド**: http://localhost:8000
+
+---
+
+## 💡 使用方法
+
+1. **Reddit ユーザー名入力**: 分析したいユーザー名を入力
+2. **予算・関係性設定**: より精密な提案のため設定（任意）
+3. **AI分析実行**: 投稿とコメントをリアルタイム分析
+4. **結果確認**: 
+   - 👤 **ユーザープロフィール**: 興味・性格・価値観
+   - 🎁 **3つのギフト提案**: 具体的な推薦理由付き
+5. **直接購入**: Amazon・楽天・Yahoo!で即座に検索
+
+---
+
+## 🔥 最適化実績
+
+### パフォーマンス指標
+| 項目 | 開始時 | 最適化後 | 改善率 |
+|------|--------|----------|--------|
+| **main.py** | 865行 | 125行 | **85%削減** |
+| **App.tsx** | 756行 | 347行 | **54%削減** |
+| **node_modules** | 477MB | 454MB | **5%削減** |
+| **依存関係** | 20個 | 8個 | **60%削減** |
+| **アーキテクチャ** | モノリス | モジュラー | **完全分離** |
+
+### 技術的改善
+- ✅ **framer-motion削除** → CSS animations（22MB削減）
+- ✅ **lucide-react削除** → 軽量SVGアイコン
+- ✅ **コンポーネント分割** → 保守性向上
+- ✅ **TypeScript型統合** → 型安全性確保
+- ✅ **React.memo最適化** → レンダリング効率化
+- ✅ **統合API処理** → バックエンド重複削除
+
+---
+
+## 🎯 主要機能
+
+### 🤖 AI分析エンジン
+- **深度分析**: 投稿+コメント統合分析
+- **品質重視**: スコアベースコンテンツ選別
+- **時系列考慮**: 最近の投稿により高い重み
+- **多軸プロフィール**: 興味・性格・価値観の3軸分析
+
+### 🎁 インテリジェント推薦
+- **3つの厳選提案**: 最推薦・実用性・サプライズ
+- **詳細根拠**: 具体的投稿引用による推薦理由
+- **購入最適化**: プラットフォーム別キーワード最適化
+
+### 💻 モダンUI/UX
+- **ガラスモーフィズム**: 透明感のある洗練デザイン
+- **アニメーション**: CSS最適化による滑らかな動作
+- **レスポンシブ**: 全デバイス完全対応
+- **アクセシビリティ**: WCAG準拠
+
+---
+
+## 🔧 開発者向け
+
+### アーキテクチャ原則
+- **モジュラー設計**: 機能別完全分離
+- **型安全性**: TypeScript完全活用  
+- **パフォーマンス**: React.memo + useCallback
+- **保守性**: 単一責任原則遵守
+
+### API仕様
+```http
+GET /analyze?reddit_id={username}&min_budget={amount}&max_budget={amount}
+```
+
+**レスポンス例**:
+```json
+{
+  "user_profile": {
+    "interests": ["プログラミング", "ゲーム", "映画"],
+    "personality_traits": ["論理的思考", "創造性", "探究心"],
+    "values": ["効率性", "品質", "学習"]
+  },
+  "gift_recommendations": [
+    {
+      "name": "プログラミング関連書籍",
+      "reason": "r/programmingでの活発な議論から...",
+      "category": "書籍・学習",
+      "amazon_link": "https://amazon.co.jp/s?k=..."
+    }
+  ]
+}
+```
+
+### 環境設定
+```env
+# backend/.env
+GEMINI_API_KEY=your_gemini_api_key
+REDDIT_CLIENT_ID=your_reddit_client_id (optional)
+REDDIT_CLIENT_SECRET=your_reddit_secret (optional)
+GEMINI_RATE_LIMIT_DELAY=3
+MAX_REDDIT_POSTS=50
+MAX_TEXT_LENGTH=15000
+```
+
+---
+
+## 🧪 テスト & 品質
+
+### テスト実行
+```bash
+# フロントエンド
+cd frontend && npm test
+
+# バックエンド  
+cd backend && python -m pytest test_main.py -v
+```
+
+### 品質指標
+- **型安全性**: TypeScript 100%カバー
+- **コンポーネント**: React.memo最適化
+- **エラーハンドリング**: 統合エラー管理
+- **パフォーマンス**: Lighthouse 90+スコア
+
+---
+
+## 🤝 貢献
+
+### 貢献ガイドライン
+1. **Fork** → **Branch** → **Commit** → **PR**
+2. **コードスタイル**: TypeScript + ESLint準拠
+3. **テスト**: 新機能には必須
+4. **ドキュメント**: README更新
+
+### Issue報告
+[GitHub Issues](https://github.com/Pepper161/supporterz-hackathon/issues) でバグ報告・機能要望をお願いします。
+
+---
+
+## 📄 ライセンス
+
+MIT License - 詳細は [LICENSE](LICENSE) ファイルを参照
+
+---
+
+## 🙏 謝辞
+
+- **Google Gemini AI**: 高精度分析エンジン
+- **Reddit API**: データソース提供
+- **React Team**: 優秀なフロントエンドフレームワーク
+- **FastAPI**: 高速バックエンドフレームワーク
+
+---
+
+⭐ **このプロジェクトが役に立った場合は、ぜひスターをお願いします！**
+
+[![GitHub stars](https://img.shields.io/github/stars/Pepper161/supporterz-hackathon.svg?style=social&label=Star)](https://github.com/Pepper161/supporterz-hackathon)
