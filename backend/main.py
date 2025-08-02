@@ -285,10 +285,10 @@ def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
         # PC形式: "[21/07/2025, 2:39:34 PM] Haruto: ‎Messages and calls are..."
         # スマホ形式: "21/07/2025, 14:39 - Ryo: はると23日のやつ来れるんだっけ"
         
-        # 時刻パターンを検出
+        # 時刻パターンを検出（特殊なスペース文字も考慮）
         time_patterns = [
-            r'^\[[\d/,: APM]+\]\s+(.+?):\s+(.+)$',  # PC形式 [日時] 名前: メッセージ
-            r'^[\d/,: -]+\s+-\s+(.+?):\s+(.+)$',   # スマホ形式 日時 - 名前: メッセージ
+            r'^\[[\d/,:\s\u202f\u00a0APM]+\]\s*(.+?):\s*(.+)$',  # PC形式 [日時] 名前: メッセージ
+            r'^[\d/,:\s\u202f\u00a0-]+\s*-\s*(.+?):\s*(.+)$',   # スマホ形式 日時 - 名前: メッセージ
         ]
         
         message_found = False
@@ -299,7 +299,7 @@ def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
                 content = match.group(2).strip()
                 
                 # システムメッセージや暗号化メッセージは除外
-                if 'end-to-end encrypted' in content or content.startswith('‎'):
+                if 'end-to-end encrypted' in content or content.startswith('\u200e'):
                     continue
                 if content.lower().startswith('<media omitted>'):
                     continue
@@ -331,9 +331,10 @@ def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
                     if msg.startswith(f"{speaker}:"):
                         speaker_count[speaker] = speaker_count.get(speaker, 0) + 1
             
-            # 発言数が多い方を分析対象者とする（通常はギフトを贈る相手）
+            # 発言数が少ない方を分析対象者とする（通常はギフトを贈る相手）
+            # 理由：自分がプレゼントを贈る側なので、相手の方が発言が少ない傾向がある
             if speaker_count:
-                target_person = max(speaker_count, key=speaker_count.get)
+                target_person = min(speaker_count, key=speaker_count.get)
         
         if not target_person:
             raise ValueError("分析対象者を特定できませんでした。ファイル名が適切か確認してください。")

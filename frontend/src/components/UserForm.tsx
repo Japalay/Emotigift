@@ -1,5 +1,4 @@
 import React, { memo, useCallback } from 'react';
-import JSZip from 'jszip';
 
 interface UserFormProps {
   analysisType: 'reddit' | 'line' | 'whatsapp';
@@ -157,10 +156,9 @@ const UserFormComponent: React.FC<UserFormProps> = ({
     }
   };
 
-  // WhatsApp ZIP/テキストファイル処理
+  // WhatsApp テキストファイル処理
   const handleWhatsAppFileUpload = async (file: File) => {
     const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-    const MAX_ZIP_SIZE = 4 * 1024 * 1024; // 4MB for ZIP files
     
     if (file.size > MAX_FILE_SIZE) {
       alert(`ファイルサイズが大きすぎます (${(file.size / 1024 / 1024).toFixed(1)}MB)。50MB以下のファイルをアップロードしてください。`);
@@ -168,50 +166,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
     }
 
     try {
-      if (file.name.endsWith('.zip')) {
-        if (file.size > MAX_ZIP_SIZE) {
-          alert(`ZIPファイルサイズが大きすぎます (${(file.size / 1024 / 1024).toFixed(1)}MB)。\n\n解決方法:\n1. ZIPを展開してテキストファイル(.txt)のみアップロード\n2. WhatsAppで「メディアを含めない」でエクスポート`);
-          return;
-        }
-        
-        // ZIP処理
-        const arrayBuffer = await file.arrayBuffer();
-        const zip = new JSZip();
-        const zipContent = await zip.loadAsync(arrayBuffer);
-        
-        // テキストファイルを検索
-        let chatTextFile = null;
-        let targetName = '';
-        
-        // ファイル名から相手の名前を抽出（重複ファイル名対応）
-        let match = file.name.match(/WhatsApp Chat - (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
-        if (match) {
-          targetName = match[1];
-        } else {
-          match = file.name.match(/WhatsApp Chat with (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
-          if (match) {
-            targetName = match[1];
-          }
-        }
-        
-        // ZIP内のテキストファイルを検索
-        for (const fileName in zipContent.files) {
-          if (fileName.endsWith('_chat.txt') || fileName.includes('WhatsApp Chat with')) {
-            chatTextFile = zipContent.files[fileName];
-            break;
-          }
-        }
-        
-        if (!chatTextFile) {
-          alert('WhatsAppチャットファイルが見つかりませんでした。\n_chat.txt または WhatsApp Chat with [名前].txt が含まれているか確認してください。');
-          return;
-        }
-        
-        const textContent = await chatTextFile.async('text');
-        const contentWithTarget = `分析対象: ${targetName}\n${textContent}`;
-        setWhatsappChatContent(contentWithTarget);
-        
-      } else if (file.name.endsWith('.txt')) {
+      if (file.name.endsWith('.txt')) {
         // テキストファイル直接処理
         const reader = new FileReader();
         reader.onload = (e) => {
@@ -222,7 +177,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
         };
         reader.readAsText(file, 'UTF-8');
       } else {
-        alert('対応していないファイル形式です。.txt または .zip ファイルをアップロードしてください。');
+        alert('テキストファイル（.txt）のみ対応しています。\nWhatsAppからエクスポートしたZIPファイルを解凍して、テキストファイルをアップロードしてください。');
       }
     } catch (error) {
       console.error('ファイル処理エラー:', error);
@@ -399,14 +354,34 @@ const UserFormComponent: React.FC<UserFormProps> = ({
           <label className="block text-lg font-semibold text-gray-700 mb-2">
             WhatsAppチャット履歴をアップロード
           </label>
-          <p className="text-sm text-gray-600 mb-4">
-            <strong className="text-green-700">✅ 推奨：テキストファイル(.txt)を直接アップロード</strong><br />
-            <span className="text-sm">WhatsAppで「<strong>メディアを含めない</strong>」を選択してエクスポート後、ZIPを解凍してテキストファイルをアップロード</span><br />
-            <br />
-            <strong className="text-orange-600">⚠️ ZIPファイル（非推奨・4MB以下のみ）</strong><br />
-            <span className="text-sm text-gray-500">処理エラーが発生する可能性があります。可能な限りテキストファイルをご利用ください。</span><br />
-            <small className="text-rose-600">※ AndroidやiOSでも標準でZIP解凍が可能です</small>
-          </p>
+          <div className="text-sm text-gray-600 mb-4 bg-blue-50 p-4 rounded-lg">
+            <h4 className="font-semibold text-blue-800 mb-3">📝 WhatsAppファイルの準備方法</h4>
+            
+            <div className="mb-3">
+              <strong className="text-blue-700">1. WhatsAppからエクスポート</strong>
+              <ul className="ml-4 mt-1 text-xs list-disc">
+                <li>チャット画面 → 設定メニュー → 「チャットをエクスポート」</li>
+                <li><strong className="text-green-600">「メディアを含めない」を必ず選択</strong></li>
+                <li>メール等で自分に送信</li>
+              </ul>
+            </div>
+            
+            <div className="mb-3">
+              <strong className="text-blue-700">2. ZIPファイルを解凍</strong>
+              <ul className="ml-4 mt-1 text-xs list-disc">
+                <li>AndroidやiOSでも標準で解凍可能</li>
+                <li>解凍後、<code className="bg-gray-100 px-1 rounded">_chat.txt</code> または <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with [名前].txt</code> を確認</li>
+              </ul>
+            </div>
+            
+            <div>
+              <strong className="text-blue-700">3. テキストファイルをアップロード</strong>
+              <ul className="ml-4 mt-1 text-xs list-disc">
+                <li>ファイル名例: <code className="bg-gray-100 px-1 rounded">_chat.txt</code>, <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with Haruto.txt</code></li>
+                <li>ファイル名に相手の名前が含まれない場合、チャット内容から自動判定します</li>
+              </ul>
+            </div>
+          </div>
           
           <div
             className="w-full border-2 border-dashed border-rose-300 rounded-xl p-8 text-center transition-colors hover:border-rose-400 hover:bg-rose-50/50"
@@ -416,8 +391,10 @@ const UserFormComponent: React.FC<UserFormProps> = ({
               const files = e.dataTransfer.files;
               if (files.length > 0) {
                 const file = files[0];
-                if (file.name.endsWith('.txt') || file.name.endsWith('.zip')) {
+                if (file.name.endsWith('.txt')) {
                   handleWhatsAppFileUpload(file);
+                } else {
+                  alert('テキストファイル（.txt）のみ対応しています。');
                 }
               }
             }}
@@ -451,7 +428,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
                   ファイルを選択
                   <input
                     type="file"
-                    accept=".txt,.zip"
+                    accept=".txt"
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
@@ -461,7 +438,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
                   />
                 </label>
                 <p className="text-xs text-gray-500 mt-2">
-                  <span className="text-green-600 font-medium">.txt（強く推奨）</span> | <span className="text-orange-500">.zip（非推奨・4MB以下）</span>
+                  <span className="text-green-600 font-medium">対応形式: .txt のみ</span>
                 </p>
               </div>
             )}
