@@ -11,6 +11,7 @@ import asyncio
 import urllib.parse
 from datetime import datetime, timedelta
 from keyword_optimizer import KeywordOptimizer
+from ratelimit import limits, sleep_and_retry
 
 load_dotenv()
 
