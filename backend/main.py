@@ -104,19 +104,21 @@ async def analyze_reddit_user(
     relationship: str = None,
     gender: str = None,
     age: str = None,
-    occasion: str = None
+    occasion: str = None,
+    additional_info: str = None
 ):
     if not reddit_id:
         raise HTTPException(status_code=400, detail="Reddit IDが必要です")
     
     # 追加情報を辞書にまとめる
-    additional_info = {
+    additional_info_dict = {
         "min_budget": min_budget,
         "max_budget": max_budget,
         "relationship": relationship,
         "gender": gender,
         "age": age,
-        "occasion": occasion
+        "occasion": occasion,
+        "additional_info": additional_info
     }
     
     try:
@@ -137,7 +139,7 @@ async def analyze_reddit_user(
                 detail=f"Reddit user '{reddit_id}' の投稿データを取得できませんでした。ユーザー名を確認するか、別のアカウントをお試しください。"
             )
         
-        recommendations = await generate_gift_recommendations(reddit_posts, reddit_id, additional_info)
+        recommendations = await generate_gift_recommendations(reddit_posts, reddit_id, additional_info_dict)
         
         return recommendations
         
@@ -478,6 +480,11 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
         if additional_info.get("occasion"):
             info_parts.append(f"機会・シーン: {additional_info['occasion']}")
         
+        # フリーテキストの追加情報
+        free_text_info = additional_info.get("additional_info")
+        if free_text_info and free_text_info.strip():
+            info_parts.append(f"その他の情報: {free_text_info.strip()}")
+        
         if info_parts:
             additional_info_text = f"""
     
@@ -508,6 +515,7 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     4. その人が抱えている課題や悩み、目標や憧れを投稿から推測する
     5. コメントの内容から、人との関わり方や社会性を分析する
     6. 【重要】予算・関係性・シーン・性別・年代の制約を厳密に守り、それに最適化されたプレゼントを選ぶ
+    7. 【最重要】追加情報で提供された「その他の情報」を最優先で考慮し、Reddit投稿分析と組み合わせてより精度の高いプレゼント提案を行う
 
     **出力フォーマット (※ 必ずJSON形式で、ダブルクォート使用)**
     出力は以下のJSON形式に従ってください：

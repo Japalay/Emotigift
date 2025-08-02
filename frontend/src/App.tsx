@@ -34,6 +34,7 @@ export default function App() {
   const [gender, setGender] = useState('');
   const [age, setAge] = useState('');
   const [occasion, setOccasion] = useState('');
+  const [additionalInfo, setAdditionalInfo] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState('');
@@ -187,6 +188,7 @@ export default function App() {
       if (gender) params.append('gender', gender);
       if (age) params.append('age', age);
       if (occasion) params.append('occasion', occasion);
+      if (additionalInfo.trim()) params.append('additional_info', additionalInfo.trim());
       
       const apiUrl = process.env.NODE_ENV === 'production' 
         ? process.env.REACT_APP_API_URL || 'https://emotigift-backend.onrender.com'
@@ -449,6 +451,24 @@ export default function App() {
                     <option value="感謝・お礼">感謝・お礼</option>
                   </select>
                 </div>
+              </div>
+              
+              {/* 追加情報入力欄 */}
+              <div className="col-span-1 md:col-span-2">
+                <label className="block text-sm font-medium text-rose-700 mb-1">
+                  その人に関する追加情報
+                </label>
+                <textarea
+                  value={additionalInfo}
+                  onChange={(e) => setAdditionalInfo(e.target.value)}
+                  className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 resize-y min-h-[100px]"
+                  placeholder="例: 最近転職した、猫を飼っている、映画好き、コーヒーにこだわりがある、アウトドアが趣味、など..."
+                  disabled={loading}
+                  maxLength={500}
+                />
+                <p className="text-xs text-rose-600 mt-1">
+                  💡 その人の趣味、最近の出来事、好きなもの、ライフスタイルなど、プレゼント選びに役立つ情報があれば自由に入力してください（最大500文字）
+                </p>
               </div>
             </div>
 
