@@ -7,7 +7,10 @@ import { AnalysisResult, APIError } from './types';
 
 export default function App() {
   // State management
+  const [analysisType, setAnalysisType] = useState<'reddit' | 'line' | 'whatsapp'>('reddit');
   const [redditId, setRedditId] = useState('');
+  const [lineChatContent, setLineChatContent] = useState('');
+  const [whatsappChatContent, setWhatsappChatContent] = useState('');
   const [budgetRange, setBudgetRange] = useState('');
   const [minBudget, setMinBudget] = useState('1000');
   const [maxBudget, setMaxBudget] = useState('30000');
@@ -61,7 +64,9 @@ export default function App() {
   // ボタンが無効な理由を取得する関数
   const getButtonDisabledReason = () => {
     if (loading) return null; // 分析中は理由を表示しない
-    if (!redditId.trim()) return 'Reddit ユーザー名を入力してください';
+    if (analysisType === 'reddit' && !redditId.trim()) return 'Reddit ユーザー名を入力してください';
+    if (analysisType === 'line' && !lineChatContent.trim()) return 'LINEチャットファイルをアップロードしてください';
+    if (analysisType === 'whatsapp' && !whatsappChatContent.trim()) return 'WhatsAppチャットファイルをアップロードしてください';
     if (budgetError) return '予算の設定を確認してください';
     if (parseInt(minBudget) === 0 && parseInt(maxBudget) === 0) return '予算を入力してください';
     return null;
@@ -71,8 +76,18 @@ export default function App() {
     e.preventDefault();
     
     // バリデーション
-    if (!redditId.trim()) {
+    if (analysisType === 'reddit' && !redditId.trim()) {
       setError('Reddit ユーザー名を入力してください。');
+      return;
+    }
+
+    if (analysisType === 'line' && !lineChatContent.trim()) {
+      setError('LINEチャットファイルをアップロードしてください。');
+      return;
+    }
+
+    if (analysisType === 'whatsapp' && !whatsappChatContent.trim()) {
+      setError('WhatsAppチャットファイルをアップロードしてください。');
       return;
     }
 
@@ -96,11 +111,22 @@ export default function App() {
       setProgress(prev => Math.min(prev + 5, 90)); // 90%まで高速化
     }, 300); // 間隔短縮
 
-    setCurrentStep('🔍 Redditアカウント検索中...');
-    
-    step1Timer = setTimeout(() => {
-      setCurrentStep('📊 投稿・コメント分析中...');
-    }, 1500); // 短縮
+    if (analysisType === 'reddit') {
+      setCurrentStep('🔍 Redditアカウント検索中...');
+      step1Timer = setTimeout(() => {
+        setCurrentStep('📊 投稿・コメント分析中...');
+      }, 1500);
+    } else if (analysisType === 'line') {
+      setCurrentStep('💬 LINEチャット分析中...');
+      step1Timer = setTimeout(() => {
+        setCurrentStep('📊 会話内容分析中...');
+      }, 1500);
+    } else {
+      setCurrentStep('💬 WhatsAppチャット分析中...');
+      step1Timer = setTimeout(() => {
+        setCurrentStep('📊 会話内容分析中...');
+      }, 1500);
+    }
 
     step2Timer = setTimeout(() => {
       setCurrentStep('🧠 AI分析実行中...');
@@ -115,31 +141,64 @@ export default function App() {
     }, 6000); // 短縮
 
     try {
-      const params = new URLSearchParams();
-      params.append('reddit_id', redditId);
-      
-      // 予算設定
-      const minBudgetNum = parseInt(minBudget) || 0;
-      const maxBudgetNum = parseInt(maxBudget) || 0;
-      
-      if (minBudgetNum > 0) {
-        params.append('min_budget', minBudgetNum.toString());
-      }
-      
-      if (maxBudgetNum > 0) {
-        params.append('max_budget', maxBudgetNum.toString());
-      }
-      
-      if (relationship) params.append('relationship', relationship);
-      if (gender) params.append('gender', gender);
-      if (age) params.append('age', age);
-      if (occasion) params.append('occasion', occasion);
-      if (additionalInfo.trim()) params.append('additional_info', additionalInfo.trim());
-      
       const apiUrl = process.env.NODE_ENV === 'production' 
         ? process.env.REACT_APP_API_URL || 'https://emotigift-backend.onrender.com'
         : 'http://localhost:8000';
-      const response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);
+
+      let response: any;
+      
+      if (analysisType === 'reddit') {
+        const params = new URLSearchParams();
+        params.append('reddit_id', redditId);
+        
+        // 予算設定
+        const minBudgetNum = parseInt(minBudget) || 0;
+        const maxBudgetNum = parseInt(maxBudget) || 0;
+        
+        if (minBudgetNum > 0) {
+          params.append('min_budget', minBudgetNum.toString());
+        }
+        
+        if (maxBudgetNum > 0) {
+          params.append('max_budget', maxBudgetNum.toString());
+        }
+        
+        if (relationship) params.append('relationship', relationship);
+        if (gender) params.append('gender', gender);
+        if (age) params.append('age', age);
+        if (occasion) params.append('occasion', occasion);
+        if (additionalInfo.trim()) params.append('additional_info', additionalInfo.trim());
+        
+        response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);
+      } else if (analysisType === 'line') {
+        // LINE分析の場合はPOSTリクエスト
+        const requestData = {
+          chat_content: lineChatContent,
+          min_budget: parseInt(minBudget) || 0,
+          max_budget: parseInt(maxBudget) || 0,
+          relationship: relationship || null,
+          gender: gender || null,
+          age: age || null,
+          occasion: occasion || null,
+          additional_info: additionalInfo.trim() || null
+        };
+        
+        response = await axios.post(`${apiUrl}/analyze-line`, requestData);
+      } else {
+        // WhatsApp分析の場合はPOSTリクエスト
+        const requestData = {
+          chat_content: whatsappChatContent,
+          min_budget: parseInt(minBudget) || 0,
+          max_budget: parseInt(maxBudget) || 0,
+          relationship: relationship || null,
+          gender: gender || null,
+          age: age || null,
+          occasion: occasion || null,
+          additional_info: additionalInfo.trim() || null
+        };
+        
+        response = await axios.post(`${apiUrl}/analyze-whatsapp`, requestData);
+      }
       
       // すべてのタイマーをクリア
       clearInterval(progressInterval);
@@ -189,7 +248,7 @@ export default function App() {
       } else if (status === 504) {
         setError(`⏱️ ${detail}\n\n対処法：\n• ネットワーク接続を確認してください\n• 少し時間をおいてから再試行してください`);
       } else if (status === 503) {
-        setError(`🔧 ${detail}\n\n対処法：\n• Reddit側の一時的な問題です\n• 数分後に再度お試しください`);
+        setError(`🔧 ${detail}\n\n対処法：\n• サービス側の一時的な問題です\n• 数分後に再度お試しください`);
       } else {
         setError(detail || 'エラーが発生しました。しばらく時間をおいてから再度お試しください。');
       }
@@ -221,14 +280,20 @@ export default function App() {
             AIが読み解く、心に響く誕生日プレゼント
           </p>
           <p className="text-base md:text-lg text-rose-700">
-            Reddit投稿から興味・価値観を分析し、パーソナライズされたギフトを提案
+            SNS・チャットから興味・価値観を分析し、パーソナライズされたギフトを提案
           </p>
         </header>
 
         <div className="max-w-4xl mx-auto">
           <UserForm
+            analysisType={analysisType}
+            setAnalysisType={setAnalysisType}
             redditId={redditId}
             setRedditId={setRedditId}
+            lineChatContent={lineChatContent}
+            setLineChatContent={setLineChatContent}
+            whatsappChatContent={whatsappChatContent}
+            setWhatsappChatContent={setWhatsappChatContent}
             budgetRange={budgetRange}
             setBudgetRange={setBudgetRange}
             minBudget={minBudget}
@@ -277,7 +342,7 @@ export default function App() {
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
                 <div className="text-3xl mb-3">🔍</div>
                 <h4 className="font-semibold mb-2 text-rose-800">深い理解</h4>
-                <p className="text-sm text-rose-700">Reddit投稿から本当の興味や価値観を読み取ります</p>
+                <p className="text-sm text-rose-700">SNS・チャットから本当の興味や価値観を読み取ります</p>
               </div>
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
                 <div className="text-3xl mb-3">🎯</div>
@@ -296,8 +361,8 @@ export default function App() {
             <h3 className="text-xl font-semibold mb-4 text-rose-800">よくある質問</h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto text-left">
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
-                <h4 className="font-semibold mb-2 text-rose-800">Q: どんなRedditアカウントが分析できますか？</h4>
-                <p className="text-sm text-rose-700">A: 公開設定で、ある程度の投稿履歴があるアカウントが対象です。プライベート設定のアカウントは分析できません。</p>
+                <h4 className="font-semibold mb-2 text-rose-800">Q: どんなアカウント・チャット履歴が分析できますか？</h4>
+                <p className="text-sm text-rose-700">A: Redditは公開設定である程度の投稿履歴があるアカウント、LINEはエクスポートしたチャット履歴が対象です。</p>
               </div>
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
                 <h4 className="font-semibold mb-2 text-rose-800">Q: 分析にどのくらい時間がかかりますか？</h4>

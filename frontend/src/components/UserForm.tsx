@@ -1,8 +1,15 @@
 import React, { memo, useCallback } from 'react';
+import JSZip from 'jszip';
 
 interface UserFormProps {
+  analysisType: 'reddit' | 'line' | 'whatsapp';
+  setAnalysisType: (value: 'reddit' | 'line' | 'whatsapp') => void;
   redditId: string;
   setRedditId: (value: string) => void;
+  lineChatContent: string;
+  setLineChatContent: (value: string) => void;
+  whatsappChatContent: string;
+  setWhatsappChatContent: (value: string) => void;
   budgetRange: string;
   setBudgetRange: (value: string) => void;
   minBudget: string;
@@ -26,8 +33,14 @@ interface UserFormProps {
 }
 
 const UserFormComponent: React.FC<UserFormProps> = ({
+  analysisType,
+  setAnalysisType,
   redditId,
   setRedditId,
+  lineChatContent,
+  setLineChatContent,
+  whatsappChatContent,
+  setWhatsappChatContent,
   budgetRange,
   setBudgetRange,
   minBudget,
@@ -90,22 +103,371 @@ const UserFormComponent: React.FC<UserFormProps> = ({
     setBudgetRange(''); // カスタム入力時はタブ選択を解除
   };
 
+  // ファイル名から相手の名前を抽出
+  const extractTargetName = (fileName: string): string => {
+    // "Chat history with Saya.txt", "Chat history with Saya 2.txt", "Chat history with Saya (1).txt" -> "Saya"
+    const chatHistoryMatch = fileName.match(/Chat history with (.+?)(\s+\(\d+\)|\s+\d+)?\.txt$/i);
+    if (chatHistoryMatch) {
+      return chatHistoryMatch[1];
+    }
+    
+    // "[LINE]Saya.txt", "[LINE]Saya 2.txt", "[LINE]Saya (1).txt" -> "Saya"  
+    const lineMatch = fileName.match(/^\[LINE\](.+?)(\s+\(\d+\)|\s+\d+)?\.txt$/i);
+    if (lineMatch) {
+      return lineMatch[1];
+    }
+    
+    // 汎用的なファイル名の場合、コンテンツから特定することを示す
+    if (fileName.match(/^[^a-zA-Z]*chat[^a-zA-Z]*(\s+\(\d+\)|\s+\d+)?\.txt$/i) || 
+        fileName.match(/^_?chat(\s+\(\d+\)|\s+\d+)?\.txt$/i)) {
+      return 'EXTRACT_FROM_CONTENT';
+    }
+    
+    // その他の形式の場合、拡張子を除いた部分を返す
+    return fileName.replace(/\.txt$/i, '');
+  };
+
+  // ファイルアップロード処理
+  const handleFileUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const content = e.target?.result as string;
+      const targetName = extractTargetName(file.name);
+      
+      // ファイル内容にターゲット名の情報を付加
+      const contentWithTarget = `分析対象: ${targetName}\n${content}`;
+      setLineChatContent(contentWithTarget);
+    };
+    reader.readAsText(file, 'UTF-8');
+  };
+
+  // ドラッグ&ドロップ処理
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+      const file = files[0];
+      if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
+        handleFileUpload(file);
+      }
+    }
+  };
+
+  // WhatsApp ZIP/テキストファイル処理
+  const handleWhatsAppFileUpload = async (file: File) => {
+    const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+    const MAX_ZIP_SIZE = 4 * 1024 * 1024; // 4MB for ZIP files
+    
+    if (file.size > MAX_FILE_SIZE) {
+      alert(`ファイルサイズが大きすぎます (${(file.size / 1024 / 1024).toFixed(1)}MB)。50MB以下のファイルをアップロードしてください。`);
+      return;
+    }
+
+    try {
+      if (file.name.endsWith('.zip')) {
+        if (file.size > MAX_ZIP_SIZE) {
+          alert(`ZIPファイルサイズが大きすぎます (${(file.size / 1024 / 1024).toFixed(1)}MB)。\n\n解決方法:\n1. ZIPを展開してテキストファイル(.txt)のみアップロード\n2. WhatsAppで「メディアを含めない」でエクスポート`);
+          return;
+        }
+        
+        // ZIP処理
+        const arrayBuffer = await file.arrayBuffer();
+        const zip = new JSZip();
+        const zipContent = await zip.loadAsync(arrayBuffer);
+        
+        // テキストファイルを検索
+        let chatTextFile = null;
+        let targetName = '';
+        
+        // ファイル名から相手の名前を抽出（重複ファイル名対応）
+        let match = file.name.match(/WhatsApp Chat - (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
+        if (match) {
+          targetName = match[1];
+        } else {
+          match = file.name.match(/WhatsApp Chat with (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
+          if (match) {
+            targetName = match[1];
+          }
+        }
+        
+        // ZIP内のテキストファイルを検索
+        for (const fileName in zipContent.files) {
+          if (fileName.endsWith('_chat.txt') || fileName.includes('WhatsApp Chat with')) {
+            chatTextFile = zipContent.files[fileName];
+            break;
+          }
+        }
+        
+        if (!chatTextFile) {
+          alert('WhatsAppチャットファイルが見つかりませんでした。\n_chat.txt または WhatsApp Chat with [名前].txt が含まれているか確認してください。');
+          return;
+        }
+        
+        const textContent = await chatTextFile.async('text');
+        const contentWithTarget = `分析対象: ${targetName}\n${textContent}`;
+        setWhatsappChatContent(contentWithTarget);
+        
+      } else if (file.name.endsWith('.txt')) {
+        // テキストファイル直接処理
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const content = e.target?.result as string;
+          const targetName = extractWhatsAppTargetName(file.name);
+          const contentWithTarget = `分析対象: ${targetName}\n${content}`;
+          setWhatsappChatContent(contentWithTarget);
+        };
+        reader.readAsText(file, 'UTF-8');
+      } else {
+        alert('対応していないファイル形式です。.txt または .zip ファイルをアップロードしてください。');
+      }
+    } catch (error) {
+      console.error('ファイル処理エラー:', error);
+      alert('ファイルの処理中にエラーが発生しました。ファイル形式を確認してください。');
+    }
+  };
+
+  // WhatsAppファイル名から相手の名前を抽出
+  const extractWhatsAppTargetName = (fileName: string): string => {
+    // "_chat.txt" や "_chat 2.txt", "_chat (1).txt" などの場合、ファイル内容から特定が必要
+    if (fileName.match(/^_chat(\s+\(\d+\)|\s+\d+)?\.txt$/i)) {
+      return 'EXTRACT_FROM_CONTENT'; // 特別な値で、バックエンドでファイル内容から抽出することを示す
+    }
+    
+    // "WhatsApp Chat with [名前].txt" -> "[名前]"
+    const match = fileName.match(/WhatsApp Chat with (.+)\.txt$/i);
+    if (match) {
+      return match[1];
+    }
+    
+    // その他の場合、拡張子を除いた部分を返す
+    return fileName.replace(/\.txt$/i, '');
+  };
+
+  // 分析タイプボタンのクラス名を生成
+  const getAnalysisTypeButtonClass = useCallback((type: 'reddit' | 'line' | 'whatsapp') => {
+    const baseClasses = 'px-6 py-3 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed text-base';
+    const activeClasses = 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-lg transform scale-105';
+    const inactiveClasses = 'bg-white text-rose-700 hover:bg-rose-50 border-2 border-rose-200 hover:border-rose-300';
+    
+    return `${baseClasses} ${analysisType === type ? activeClasses : inactiveClasses}`;
+  }, [analysisType]);
+
   return (
     <form onSubmit={onSubmit} className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8 lg:p-10">
+      {/* 分析タイプ選択 */}
       <div className="mb-8">
-        <label htmlFor="reddit-id" className="block text-lg font-semibold text-gray-700 mb-2">
-          Reddit ユーザー名を入力
-        </label>
-        <input
-          type="text"
-          id="reddit-id"
-          value={redditId}
-          onChange={(e) => setRedditId(e.target.value)}
-          placeholder="例: spez"
-          className="w-full px-4 py-3 text-lg border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 disabled:text-rose-400"
-          disabled={loading}
-        />
+        <div className="flex items-center mb-4">
+          <span className="text-2xl mr-2">🔍</span>
+          <h3 className="text-xl font-semibold text-gray-700">分析タイプを選択</h3>
+        </div>
+        <p className="text-sm text-gray-600 mb-6">
+          分析したいプラットフォームを選択してください
+        </p>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <button
+            type="button"
+            className={getAnalysisTypeButtonClass('reddit')}
+            onClick={() => setAnalysisType('reddit')}
+            disabled={loading}
+          >
+            <div className="flex items-center justify-center">
+              <span className="text-2xl mr-2">📱</span>
+              <div>
+                <div>SNS分析</div>
+                <div className="text-sm opacity-80">ユーザー名で投稿を分析</div>
+              </div>
+            </div>
+          </button>
+          <button
+            type="button"
+            className={getAnalysisTypeButtonClass('line')}
+            onClick={() => setAnalysisType('line')}
+            disabled={loading}
+          >
+            <div className="flex items-center justify-center">
+              <span className="text-2xl mr-2">💬</span>
+              <div>
+                <div>LINE分析</div>
+                <div className="text-sm opacity-80">チャット履歴を分析</div>
+              </div>
+            </div>
+          </button>
+          <button
+            type="button"
+            className={getAnalysisTypeButtonClass('whatsapp')}
+            onClick={() => setAnalysisType('whatsapp')}
+            disabled={loading}
+          >
+            <div className="flex items-center justify-center">
+              <span className="text-2xl mr-2">💬</span>
+              <div>
+                <div>WhatsApp分析</div>
+                <div className="text-sm opacity-80">チャット履歴を分析</div>
+              </div>
+            </div>
+          </button>
+        </div>
       </div>
+
+      {/* Reddit入力フィールド */}
+      {analysisType === 'reddit' && (
+        <div className="mb-8">
+          <label htmlFor="reddit-id" className="block text-lg font-semibold text-gray-700 mb-2">
+            SNS ユーザー名を入力（現在はRedditのみ対応）
+          </label>
+          <input
+            type="text"
+            id="reddit-id"
+            value={redditId}
+            onChange={(e) => setRedditId(e.target.value)}
+            placeholder="例: spez"
+            className="w-full px-4 py-3 text-lg border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 disabled:text-rose-400"
+            disabled={loading}
+          />
+        </div>
+      )}
+
+      {/* LINEファイルアップロード */}
+      {analysisType === 'line' && (
+        <div className="mb-8">
+          <label className="block text-lg font-semibold text-gray-700 mb-2">
+            LINEチャット履歴をアップロード
+          </label>
+          <p className="text-sm text-gray-600 mb-4">
+            スマホ: "Chat history with [名前].txt"<br />
+            PC: "[LINE][名前].txt"<br />
+            <small className="text-rose-600">※ ファイルは保存されず、一時的な分析のみに使用されます</small>
+          </p>
+          
+          <div
+            className="w-full border-2 border-dashed border-rose-300 rounded-xl p-8 text-center transition-colors hover:border-rose-400 hover:bg-rose-50/50"
+            onDragOver={handleDragOver}
+            onDrop={handleDrop}
+          >
+            {lineChatContent ? (
+              <div className="text-green-600">
+                <span className="text-2xl mb-2 block">✅</span>
+                <p className="font-medium">ファイルがアップロードされました</p>
+                <p className="text-sm text-gray-600 mt-2">
+                  {lineChatContent.length}文字のチャット履歴
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setLineChatContent('')}
+                  className="mt-2 text-sm text-rose-600 hover:text-rose-800 underline"
+                  disabled={loading}
+                >
+                  ファイルを削除
+                </button>
+              </div>
+            ) : (
+              <div>
+                <span className="text-4xl mb-4 block">📎</span>
+                <p className="text-lg font-medium text-gray-700 mb-2">
+                  ファイルをドラッグ&ドロップ
+                </p>
+                <p className="text-sm text-gray-500 mb-4">
+                  または
+                </p>
+                <label className="inline-block bg-rose-500 text-white px-6 py-2 rounded-lg cursor-pointer hover:bg-rose-600 transition-colors">
+                  ファイルを選択
+                  <input
+                    type="file"
+                    accept=".txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleFileUpload(file);
+                    }}
+                    disabled={loading}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* WhatsAppファイルアップロード */}
+      {analysisType === 'whatsapp' && (
+        <div className="mb-8">
+          <label className="block text-lg font-semibold text-gray-700 mb-2">
+            WhatsAppチャット履歴をアップロード
+          </label>
+          <p className="text-sm text-gray-600 mb-4">
+            <strong>推奨：テキストファイル直接アップロード</strong><br />
+            ZIPを展開して _chat.txt または WhatsApp Chat with [名前].txt をアップロード<br />
+            <br />
+            <strong>または：ZIPファイル（4MB以下）</strong><br />
+            WhatsApp Chat - [名前].zip または WhatsApp Chat with [名前].zip<br />
+            <small className="text-rose-600">※ メディア含む場合は4MBを超える可能性があります</small>
+          </p>
+          
+          <div
+            className="w-full border-2 border-dashed border-rose-300 rounded-xl p-8 text-center transition-colors hover:border-rose-400 hover:bg-rose-50/50"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const files = e.dataTransfer.files;
+              if (files.length > 0) {
+                const file = files[0];
+                if (file.name.endsWith('.txt') || file.name.endsWith('.zip')) {
+                  handleWhatsAppFileUpload(file);
+                }
+              }
+            }}
+          >
+            {whatsappChatContent ? (
+              <div className="text-green-600">
+                <span className="text-2xl mb-2 block">✅</span>
+                <p className="font-medium">ファイルがアップロードされました</p>
+                <p className="text-sm text-gray-600 mt-2">
+                  {whatsappChatContent.length}文字のチャット履歴
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setWhatsappChatContent('')}
+                  className="mt-2 text-sm text-rose-600 hover:text-rose-800 underline"
+                  disabled={loading}
+                >
+                  ファイルを削除
+                </button>
+              </div>
+            ) : (
+              <div>
+                <span className="text-4xl mb-4 block">📎</span>
+                <p className="text-lg font-medium text-gray-700 mb-2">
+                  ファイルをドラッグ&ドロップ
+                </p>
+                <p className="text-sm text-gray-500 mb-4">
+                  または
+                </p>
+                <label className="inline-block bg-rose-500 text-white px-6 py-2 rounded-lg cursor-pointer hover:bg-rose-600 transition-colors">
+                  ファイルを選択
+                  <input
+                    type="file"
+                    accept=".txt,.zip"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleWhatsAppFileUpload(file);
+                    }}
+                    disabled={loading}
+                  />
+                </label>
+                <p className="text-xs text-gray-500 mt-2">
+                  対応形式: .txt（推奨）, .zip（4MB以下）
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="mb-8">
         <div className="flex items-center mb-4">

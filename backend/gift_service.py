@@ -135,8 +135,11 @@ class GiftService:
             if info_parts:
                 additional_info_text = f"\n\n**追加情報（プレゼント選びの参考）:**\n{', '.join(info_parts)}\n"
         
+        # チャット分析かReddit分析かを判定
+        is_chat_analysis = isinstance(posts, list) and len(posts) > 0 and ("LINE Chat with" in posts[0].get("title", "") or "WhatsApp Chat with" in posts[0].get("title", ""))
+        
         # プロンプトテンプレートを読み込むか、デフォルトを使用
-        prompt_template = self._get_prompt_template()
+        prompt_template = self._get_prompt_template(is_chat_analysis)
         
         return prompt_template.format(
             username=username,
@@ -144,10 +147,15 @@ class GiftService:
             additional_info_text=additional_info_text
         )
     
-    def _get_prompt_template(self) -> str:
+    def _get_prompt_template(self, is_chat_analysis: bool = False) -> str:
         """プロンプトテンプレートを外部ファイルから読み込み"""
         try:
-            prompt_path = os.path.join(os.path.dirname(__file__), "prompts", "gift_analysis_prompt.txt")
+            if is_chat_analysis:
+                # LINEとWhatsApp両方に対応したチャット分析用プロンプトを使用
+                prompt_path = os.path.join(os.path.dirname(__file__), "prompts", "chat_analysis_prompt.txt")
+            else:
+                prompt_path = os.path.join(os.path.dirname(__file__), "prompts", "gift_analysis_prompt.txt")
+            
             with open(prompt_path, "r", encoding="utf-8") as f:
                 return f.read()
         except FileNotFoundError:

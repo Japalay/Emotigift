@@ -3,15 +3,39 @@ EmotiGift API - メインエントリーポイント
 """
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import Optional
 import os
 from dotenv import load_dotenv
 from datetime import datetime
+import re
 
 # サービスのインポート
 from reddit_unified import UnifiedRedditService
 from gift_service import GiftService
 
 load_dotenv()
+
+# Pydanticモデル
+class LineChatAnalysisRequest(BaseModel):
+    chat_content: str
+    min_budget: Optional[int] = None
+    max_budget: Optional[int] = None
+    relationship: Optional[str] = None
+    gender: Optional[str] = None
+    age: Optional[str] = None
+    occasion: Optional[str] = None
+    additional_info: Optional[str] = None
+
+class WhatsAppChatAnalysisRequest(BaseModel):
+    chat_content: str
+    min_budget: Optional[int] = None
+    max_budget: Optional[int] = None
+    relationship: Optional[str] = None
+    gender: Optional[str] = None
+    age: Optional[str] = None
+    occasion: Optional[str] = None
+    additional_info: Optional[str] = None
 
 app = FastAPI()
 
@@ -119,6 +143,323 @@ async def analyze_reddit_user(
         raise HTTPException(
             status_code=500,
             detail="プレゼント分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
+        )
+
+def parse_line_chat(chat_content: str) -> tuple[str, str]:
+    """
+    LINEチャット履歴を解析して、分析対象者と分析用テキストを特定
+    
+    Args:
+        chat_content: LINEチャット履歴の生テキスト
+    
+    Returns:
+        tuple: (分析対象者名, 分析用に整形されたテキスト)
+    """
+    lines = chat_content.strip().split('\n')
+    parsed_messages = []
+    speakers = set()
+    target_person = None
+    
+    # まずファイルのヘッダーから相手の名前を特定
+    for line in lines[:5]:  # 最初の数行をチェック
+        if line.startswith('分析対象: '):
+            # フロントエンドから送信された分析対象情報
+            target_person = line.replace('分析対象: ', '').strip()
+            break
+        elif 'Chat history with' in line:
+            # "Chat history with Saya" -> "Saya"
+            match = re.search(r'Chat history with (.+)', line)
+            if match:
+                target_person = match.group(1).strip()
+                break
+        elif line.startswith('[LINE]') and line.endswith('.txt'):
+            # "[LINE]Saya.txt" -> "Saya"
+            match = re.search(r'\[LINE\](.+)\.txt', line)
+            if match:
+                target_person = match.group(1).strip()
+                break
+    
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+            
+        # 時刻パターンを検出 (タブ区切りとスペース区切り両方対応)
+        time_patterns = [
+            r'^\d{1,2}:\d{2}\t(.+?)\t(.+)$',  # スマホ形式（タブ区切り）
+            r'^\d{1,2}:\d{2}\s+(.+?)\s+(.+)$',  # PC形式（スペース区切り）
+        ]
+        
+        message_found = False
+        for pattern in time_patterns:
+            match = re.match(pattern, line)
+            if match:
+                sender = match.group(1).strip()
+                content = match.group(2).strip()
+                
+                # メタデータ行や写真等のタグは除外
+                if content.startswith('[') and content.endswith(']'):
+                    continue
+                if content.lower().startswith('photo'):
+                    continue
+                    
+                speakers.add(sender)
+                parsed_messages.append(f"{sender}: {content}")
+                message_found = True
+                break
+        
+        # 時刻パターンにマッチしない場合でも、日付行や保存情報は除外
+        if not message_found:
+            # 除外すべき行のパターン
+            if (re.match(r'^\d{4}\.\d{2}\.\d{2}', line) or
+                'Saved on:' in line or 
+                'Chat history with' in line or
+                line.startswith('分析対象: ') or
+                line.startswith('﻿')):  # BOM文字を含む行
+                continue
+                
+            # それ以外は継続メッセージとして処理
+            if parsed_messages:
+                parsed_messages[-1] += " " + line
+    
+    # 分析対象者の決定
+    if not target_person:
+        # ファイル名から特定できない場合、チャット内容から推測
+        if len(speakers) >= 2:
+            # 話者の発言数をカウント
+            speaker_count = {}
+            for msg in parsed_messages:
+                for speaker in speakers:
+                    if msg.startswith(f"{speaker}:"):
+                        speaker_count[speaker] = speaker_count.get(speaker, 0) + 1
+            
+            # 発言数が多い方を分析対象者とする（通常はギフトを贈る相手）
+            if speaker_count:
+                target_person = max(speaker_count, key=speaker_count.get)
+        
+        if not target_person:
+            raise ValueError("分析対象者を特定できませんでした。ファイル名が適切か確認してください。")
+    
+    # 分析対象者のメッセージのみを抽出
+    target_messages = []
+    for msg in parsed_messages:
+        if target_person and msg.startswith(f"{target_person}:"):
+            # 名前部分を削除してメッセージ内容のみ
+            content = msg[len(f"{target_person}:"):].strip()
+            target_messages.append(content)
+    
+    analysis_text = "\n".join(target_messages) if target_messages else "\n".join(parsed_messages)
+    
+    return target_person or "分析対象者", analysis_text
+
+def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
+    """
+    WhatsAppチャット履歴を解析して、分析対象者と分析用テキストを特定
+    
+    Args:
+        chat_content: WhatsAppチャット履歴の生テキスト
+    
+    Returns:
+        tuple: (分析対象者名, 分析用に整形されたテキスト)
+    """
+    lines = chat_content.strip().split('\n')
+    parsed_messages = []
+    speakers = set()
+    target_person = None
+    
+    # まずファイルのヘッダーから相手の名前を特定
+    for line in lines[:5]:  # 最初の数行をチェック
+        if line.startswith('分析対象: '):
+            # フロントエンドから送信された分析対象情報
+            target_name = line.replace('分析対象: ', '').strip()
+            if target_name != 'EXTRACT_FROM_CONTENT':
+                target_person = target_name
+                break
+    
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+            
+        # WhatsAppの形式を解析
+        # PC形式: "[21/07/2025, 2:39:34 PM] Haruto: ‎Messages and calls are..."
+        # スマホ形式: "21/07/2025, 14:39 - Ryo: はると23日のやつ来れるんだっけ"
+        
+        # 時刻パターンを検出
+        time_patterns = [
+            r'^\[[\d/,: APM]+\]\s+(.+?):\s+(.+)$',  # PC形式 [日時] 名前: メッセージ
+            r'^[\d/,: -]+\s+-\s+(.+?):\s+(.+)$',   # スマホ形式 日時 - 名前: メッセージ
+        ]
+        
+        message_found = False
+        for pattern in time_patterns:
+            match = re.match(pattern, line)
+            if match:
+                sender = match.group(1).strip()
+                content = match.group(2).strip()
+                
+                # システムメッセージや暗号化メッセージは除外
+                if 'end-to-end encrypted' in content or content.startswith('‎'):
+                    continue
+                if content.lower().startswith('<media omitted>'):
+                    continue
+                    
+                speakers.add(sender)
+                parsed_messages.append(f"{sender}: {content}")
+                message_found = True
+                break
+        
+        # 時刻パターンにマッチしない場合でも、除外すべき行をスキップ
+        if not message_found:
+            # 除外すべき行のパターン
+            if (line.startswith('分析対象: ') or
+                'Messages and calls are end-to-end encrypted' in line):
+                continue
+                
+            # それ以外は継続メッセージとして処理
+            if parsed_messages:
+                parsed_messages[-1] += " " + line
+    
+    # 分析対象者の決定
+    if not target_person:
+        # ファイル名から特定できない場合、チャット内容から推測
+        if len(speakers) >= 2:
+            # 話者の発言数をカウント
+            speaker_count = {}
+            for msg in parsed_messages:
+                for speaker in speakers:
+                    if msg.startswith(f"{speaker}:"):
+                        speaker_count[speaker] = speaker_count.get(speaker, 0) + 1
+            
+            # 発言数が多い方を分析対象者とする（通常はギフトを贈る相手）
+            if speaker_count:
+                target_person = max(speaker_count, key=speaker_count.get)
+        
+        if not target_person:
+            raise ValueError("分析対象者を特定できませんでした。ファイル名が適切か確認してください。")
+    
+    # 分析対象者のメッセージのみを抽出
+    target_messages = []
+    for msg in parsed_messages:
+        if target_person and msg.startswith(f"{target_person}:"):
+            # 名前部分を削除してメッセージ内容のみ
+            content = msg[len(f"{target_person}:"):].strip()
+            target_messages.append(content)
+    
+    analysis_text = "\n".join(target_messages) if target_messages else "\n".join(parsed_messages)
+    
+    return target_person or "分析対象者", analysis_text
+
+@app.post("/analyze-line")
+async def analyze_line_chat(request: LineChatAnalysisRequest):
+    """
+    LINEチャット履歴を分析してギフト推薦を生成
+    
+    Args:
+        request: LINEチャット分析リクエスト
+    
+    Returns:
+        ユーザープロフィール分析とギフト推薦
+    """
+    if not request.chat_content.strip():
+        raise HTTPException(status_code=400, detail="チャット履歴が必要です")
+    
+    # 追加情報を辞書にまとめる
+    additional_info_dict = {
+        "min_budget": request.min_budget,
+        "max_budget": request.max_budget,
+        "relationship": request.relationship,
+        "gender": request.gender,
+        "age": request.age,
+        "occasion": request.occasion,
+        "additional_info": request.additional_info
+    }
+    
+    try:
+        # 1. LINEチャット履歴を解析
+        target_person, parsed_chat = parse_line_chat(request.chat_content)
+        
+        if not parsed_chat.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="有効なチャット履歴を解析できませんでした。ファイル形式を確認してください。"
+            )
+        
+        # チャット履歴をReddit投稿形式に変換（gift_serviceで処理するため）
+        reddit_posts = [{"body": parsed_chat, "title": f"LINE Chat with {target_person}"}]
+        
+        # 2. ギフト推薦を生成（分析対象者名を使用）
+        recommendations = await gift_service.generate_recommendations(
+            reddit_posts, target_person, additional_info_dict
+        )
+        
+        return recommendations
+        
+    except HTTPException:
+        # HTTPExceptionはそのまま再発生
+        raise
+    except Exception as e:
+        # 予期しないエラー
+        print(f"Unexpected error during LINE chat analysis: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="チャット分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
+        )
+
+@app.post("/analyze-whatsapp")
+async def analyze_whatsapp_chat(request: WhatsAppChatAnalysisRequest):
+    """
+    WhatsAppチャット履歴を分析してギフト推薦を生成
+    
+    Args:
+        request: WhatsAppチャット分析リクエスト
+    
+    Returns:
+        ユーザープロフィール分析とギフト推薦
+    """
+    if not request.chat_content.strip():
+        raise HTTPException(status_code=400, detail="チャット履歴が必要です")
+    
+    # 追加情報を辞書にまとめる
+    additional_info_dict = {
+        "min_budget": request.min_budget,
+        "max_budget": request.max_budget,
+        "relationship": request.relationship,
+        "gender": request.gender,
+        "age": request.age,
+        "occasion": request.occasion,
+        "additional_info": request.additional_info
+    }
+    
+    try:
+        # 1. WhatsAppチャット履歴を解析
+        target_person, parsed_chat = parse_whatsapp_chat(request.chat_content)
+        
+        if not parsed_chat.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="有効なチャット履歴を解析できませんでした。ファイル形式を確認してください。"
+            )
+        
+        # チャット履歴をReddit投稿形式に変換（gift_serviceで処理するため）
+        reddit_posts = [{"body": parsed_chat, "title": f"WhatsApp Chat with {target_person}"}]
+        
+        # 2. ギフト推薦を生成（分析対象者名を使用）
+        recommendations = await gift_service.generate_recommendations(
+            reddit_posts, target_person, additional_info_dict
+        )
+        
+        return recommendations
+        
+    except HTTPException:
+        # HTTPExceptionはそのまま再発生
+        raise
+    except Exception as e:
+        # 予期しないエラー
+        print(f"Unexpected error during WhatsApp chat analysis: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="チャット分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
         )
 
 if __name__ == "__main__":
