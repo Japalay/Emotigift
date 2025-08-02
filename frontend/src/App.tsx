@@ -127,6 +127,8 @@ export default function App() {
     setLoading(true);
     setError('');
     setResult(null);
+    setProgress(0);
+    setCurrentStep('');
 
     // プログレスバーのアニメーション
     let step1Timer: NodeJS.Timeout;
