@@ -687,26 +687,48 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
                     gift["yahoo_link"] = generate_yahoo_search_url(yahoo_search_keywords, category)
                 
                 return result
-            except:
+            except Exception as retry_error:
+                print(f"Retry attempt failed for user '{username}': {str(retry_error)}")
                 pass  # フォールバック処理へ
         
         # エラー処理（フォールバック処理は行わない）
-        print(f"AI generation error: {str(e)}")
+        error_message = str(e)
+        print(f"AI generation error for user '{username}': {error_message}")
+        print(f"Error type: {type(e)}")
+        
         # エラーが深刻な場合は例外を再発生
-        if "API key" in str(e) or "authentication" in str(e).lower():
+        if "API key" in error_message or "authentication" in error_message.lower():
             raise HTTPException(status_code=500, detail="AIサービスの設定エラーです。管理者にお問い合わせください。")
         
+        # API制限エラーの詳細チェック
+        if "429" in error_message or "quota" in error_message.lower() or "rate limit" in error_message.lower():
+            raise HTTPException(status_code=429, detail="AI分析のAPI制限に達しました。しばらく時間をおいてから再度お試しください。")
+        
         # データ不足エラーの可能性をチェック
-        if "insufficient" in str(e).lower() or "not enough" in str(e).lower():
+        if "insufficient" in error_message.lower() or "not enough" in error_message.lower():
             raise HTTPException(
                 status_code=404,
                 detail=f"Reddit user '{username}' の投稿データが分析に不十分です。具体的な趣味や興味が読み取れる投稿が必要です。より詳細な投稿をしているアカウントをお試しください。"
             )
         
-        # それ以外の場合も適切なエラーを返す
+        # JSON解析エラー
+        if "json" in error_message.lower() and ("decode" in error_message.lower() or "parse" in error_message.lower()):
+            raise HTTPException(
+                status_code=500,
+                detail="AI分析結果の処理中にエラーが発生しました。システムの一時的な問題の可能性があります。しばらく時間をおいてから再度お試しください。"
+            )
+        
+        # タイムアウトエラー
+        if "timeout" in error_message.lower() or "time out" in error_message.lower():
+            raise HTTPException(
+                status_code=504,
+                detail="AI分析がタイムアウトしました。サーバーが混雑している可能性があります。しばらく時間をおいてから再度お試しください。"
+            )
+        
+        # それ以外の場合も適切なエラーを返す（より具体的なログ付き）
         raise HTTPException(
             status_code=500, 
-            detail="プレゼント提案の生成中にエラーが発生しました。しばらく時間をおいてから再度お試しください。"
+            detail=f"プレゼント提案の生成中にエラーが発生しました。エラー詳細: {error_message[:100]}...しばらく時間をおいてから再度お試しください。"
         )
 
 if __name__ == "__main__":
