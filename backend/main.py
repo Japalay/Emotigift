@@ -28,22 +28,27 @@ allowed_origins = [
     "http://127.0.0.1:3000",
 ]
 
+# 環境変数からCORS設定を追加
 env_origins = os.getenv("CORS_ORIGINS")
 if env_origins:
     allowed_origins.extend(env_origins.split(","))
+
+# 開発環境では全て許可
+if os.getenv("ENVIRONMENT") == "development":
+    allowed_origins = ["*"]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
+    allow_methods=["GET", "POST", "OPTIONS", "PUT", "DELETE"],
+    allow_headers=["*"],
 )
 
 # Gemini API設定
 api_key = os.getenv("GEMINI_API_KEY")
 if not api_key:
-    raise ValueError("GEMINI_API_KEY environment variable is not set. Please check your .env file.")
+    raise ValueError("GEMINI_API_KEY環境変数が設定されていません。.envファイルを確認してください。")
 
 genai.configure(api_key=api_key)
 
@@ -75,65 +80,116 @@ def generate_rakuten_search_url(gift_name: str, category: str = "") -> str:
     encoded_keywords = urllib.parse.quote(optimized_keywords)
     return f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
 
-def create_fallback_result() -> Dict:
-    """AI生成エラー時のフォールバック結果"""
+def create_fallback_result(posts: str = None, additional_info: Dict = None) -> Dict:
+    """AI生成エラー時のフォールバック結果（投稿内容に基づいてカスタマイズ）"""
+    # 投稿内容から基本的なカテゴリを推測
+    categories_found = []
+    if posts:
+        posts_lower = posts.lower()
+        if "programming" in posts_lower or "coding" in posts_lower or "developer" in posts_lower:
+            categories_found.append("tech")
+        if "gaming" in posts_lower or "game" in posts_lower:
+            categories_found.append("gaming")
+        if "book" in posts_lower or "reading" in posts_lower:
+            categories_found.append("reading")
+        if "fitness" in posts_lower or "workout" in posts_lower:
+            categories_found.append("fitness")
+        if "music" in posts_lower or "audio" in posts_lower:
+            categories_found.append("music")
+    
+    # カテゴリに基づいたギフト提案
+    recommendations = []
+    
+    if "tech" in categories_found:
+        recommendations.append({
+            "name": "プログラミング関連書籍",
+            "reason": "技術系の投稿が多いため、プログラミングスキル向上に役立つ書籍がおすすめです",
+            "category": "書籍",
+            "amazon_keywords": "プログラミング 本",
+            "rakuten_keywords": "プログラミング 書籍"
+        })
+    
+    if "gaming" in categories_found:
+        recommendations.append({
+            "name": "ゲーミングアクセサリー",
+            "reason": "ゲーム関連の投稿が見られるため、ゲーム体験を向上させるアクセサリーがおすすめです",
+            "category": "ゲーム周辺機器",
+            "amazon_keywords": "ゲーミング マウス",
+            "rakuten_keywords": "ゲーミング アクセサリー"
+        })
+    
+    if "reading" in categories_found:
+        recommendations.append({
+            "name": "電子書籍リーダー・読書グッズ",
+            "reason": "読書に関する投稿が見られるため、読書体験を豊かにするアイテムがおすすめです",
+            "category": "読書用品",
+            "amazon_keywords": "ブックカバー 読書灯",
+            "rakuten_keywords": "読書 グッズ"
+        })
+    
+    # 追加情報に基づくカスタマイズ
+    if additional_info and additional_info.get("budget") == "プチギフト":
+        # プチギフトの場合は価格を抑えたアイテムを提案
+        recommendations = [{
+            "name": "ミニギフトセット",
+            "reason": "プチギフトの予算に合わせた、気軽に贈れるギフトセットです",
+            "category": "ギフトセット",
+            "amazon_keywords": "プチギフト セット",
+            "rakuten_keywords": "プチギフト 1000円"
+        }] + recommendations[:2]
+    
+    # 最低限の提案を確保
+    if len(recommendations) < 3:
+        recommendations.append({
+            "name": "パーソナライズドギフト",
+            "reason": "投稿から詳細な趣味が読み取れないため、カスタマイズ可能なギフトをおすすめします",
+            "category": "カスタムギフト",
+            "amazon_keywords": "名入れ ギフト",
+            "rakuten_keywords": "オリジナル プレゼント"
+        })
+    
     fallback_result = {
         "user_profile": {
-            "interests": ["詳細な分析が必要", "投稿内容の確認が必要", "趣味の特定が必要"],
-            "personality_traits": ["分析中", "データ不足", "追加情報が必要"],
-            "values": ["価値観の分析中", "詳細確認が必要"]
+            "interests": ["投稿内容から推測された興味分野"] + categories_found[:2],
+            "personality_traits": ["詳細な分析にはより多くの投稿が必要"],
+            "values": ["投稿から価値観を読み取るには情報が不足"]
         },
-        "gift_recommendations": [
-            {
-                "name": "マルチカテゴリギフトカード",
-                "reason": "様々な趣味・興味に対応できる汎用性の高いギフトカードで、受け取った方が自由に選べます",
-                "category": "ギフトカード",
-                "amazon_keywords": "Amazonギフトカード"
-            },
-            {
-                "name": "体験ギフトカタログ", 
-                "reason": "多様な体験から選べるカタログギフトで、新しい趣味や興味を見つけるきっかけになります",
-                "category": "体験・カタログギフト",
-                "amazon_keywords": "体験ギフト カタログ"
-            },
-            {
-                "name": "セレクトギフトボックス",
-                "reason": "幅広いジャンルから厳選されたアイテムの詰め合わせで、様々な好みに対応できます",
-                "category": "ギフトセット",
-                "amazon_keywords": "ギフトボックス セット"
-            }
-        ]
+        "gift_recommendations": recommendations[:3]
     }
     
     # 検索リンクを追加
     for gift in fallback_result["gift_recommendations"]:
-        amazon_keywords = gift.get("amazon_keywords", gift["name"])
-        rakuten_keywords = gift.get("rakuten_keywords", gift["name"])
         category = gift.get("category", "")
-        gift["amazon_link"] = generate_amazon_search_url(amazon_keywords, category)
-        gift["rakuten_link"] = generate_rakuten_search_url(rakuten_keywords, category)
+        gift["amazon_link"] = generate_amazon_search_url(gift["amazon_keywords"], category)
+        gift["rakuten_link"] = generate_rakuten_search_url(gift["rakuten_keywords"], category)
 
     return fallback_result
 
 @app.get("/")
 async def root():
-    return {"message": "EmotiGift API is running"}
+    return {"message": "EmotiGift API is running", "cors_origins": allowed_origins}
+
+@app.get("/health")
+async def health_check():
+    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
 
 @app.get("/analyze")
 async def analyze_reddit_user(
-    id: str,
-    budget: str = None,
+    reddit_id: str,
+    min_budget: int = None,
+    max_budget: int = None,
     relationship: str = None,
     gender: str = None,
     age: str = None,
     occasion: str = None
 ):
-    if not id:
-        raise HTTPException(status_code=400, detail="Reddit ID is required")
+    if not reddit_id:
+        raise HTTPException(status_code=400, detail="Reddit IDが必要です")
     
     # 追加情報を辞書にまとめる
     additional_info = {
-        "budget": budget,
+        "min_budget": min_budget,
+        "max_budget": max_budget,
         "relationship": relationship,
         "gender": gender,
         "age": age,
@@ -141,25 +197,28 @@ async def analyze_reddit_user(
     }
     
     try:
-        reddit_posts = await fetch_reddit_posts(id)
+        reddit_posts = await fetch_reddit_posts(reddit_id)
         
         if not reddit_posts:
-            raise HTTPException(status_code=404, detail="No posts found for this user")
+            raise HTTPException(status_code=404, detail="このユーザーの投稿が見つかりませんでした")
         
-        recommendations = await generate_gift_recommendations(reddit_posts, id, additional_info)
+        recommendations = await generate_gift_recommendations(reddit_posts, reddit_id, additional_info)
         
         return recommendations
         
+    except HTTPException:
+        # HTTPExceptionはそのまま再発生
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=f"処理中にエラーが発生しました: {str(e)}")
 
-# User-Agentのローテーション用リスト
+# User-Agentのローテーション用リスト（より信頼性の高いUA）
 USER_AGENTS = [
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Edge/120.0.0.0 Safari/537.36',
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.1 Safari/605.1.15',
-    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+    'EmotiGift/1.0 (https://emotigift.vercel.app; contact@emotigift.com)',
+    'Mozilla/5.0 (compatible; EmotiGift/1.0; +https://emotigift.vercel.app)',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+    'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
 ]
 
 async def fetch_reddit_posts(username: str) -> str:
@@ -170,40 +229,103 @@ async def fetch_reddit_posts(username: str) -> str:
     
     headers = {
         'User-Agent': user_agent,
-        'Accept': 'application/json',
-        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept': 'application/json, text/html, */*',
+        'Accept-Language': 'en-US,en;q=0.9,ja;q=0.8',
         'Accept-Encoding': 'gzip, deflate, br',
-        'DNT': '1',
-        'Connection': 'keep-alive',
-        'Upgrade-Insecure-Requests': '1',
-        'Sec-Fetch-Dest': 'document',
-        'Sec-Fetch-Mode': 'navigate',
-        'Sec-Fetch-Site': 'none',
-        'Cache-Control': 'max-age=0',
+        'Cache-Control': 'no-cache',
+        'Pragma': 'no-cache',
+        'Connection': 'keep-alive'
     }
+    
+    # より自然なリクエスト間隔（3-8秒のランダム待機）
+    await asyncio.sleep(random.uniform(3, 8))
     fetch_limit = int(os.getenv("REDDIT_FETCH_LIMIT", "25"))
-    url = f"https://www.reddit.com/user/{username}/submitted.json?limit={fetch_limit}"
+    
+    # Reddit API代替手段の試行順序
+    urls_to_try = [
+        f"https://www.reddit.com/user/{username}/submitted.json?limit={fetch_limit}",
+        f"https://old.reddit.com/user/{username}/submitted.json?limit={fetch_limit}",
+        f"https://api.reddit.com/user/{username}/submitted?limit={fetch_limit}"
+    ]
     
     try:
-        # リトライ機能付きでリクエスト
+        # リトライ機能付きでリクエスト（指数バックオフ）
         import time
-        for attempt in range(3):
-            try:
-                response = requests.get(url, headers=headers, timeout=10)
-                response.raise_for_status()
-                break
-            except requests.exceptions.RequestException as e:
-                if attempt == 2:  # 最後の試行
-                    raise e
-                await asyncio.sleep(2)  # 2秒待機してリトライ
+        response = None
+        last_error = None
+        
+        # 複数のURLを順次試行
+        for url in urls_to_try:
+            print(f"Trying URL: {url}")
+            for attempt in range(2):  # URLごとに2回まで試行
+                try:
+                    # セッションを使用してコネクション再利用
+                    session = requests.Session()
+                    session.headers.update(headers)
+                    
+                    response = session.get(url, timeout=15, allow_redirects=True)
+                    
+                    # レート制限チェック
+                    if response.status_code == 429:
+                        wait_time = int(response.headers.get('retry-after', 60))
+                        print(f"Rate limited, waiting {wait_time} seconds")
+                        await asyncio.sleep(wait_time)
+                        continue
+                    
+                    # ステータスコードチェック
+                    if response.status_code == 404:
+                        print(f"404 for URL: {url}, trying next URL")
+                        break  # 次のURLを試行
+                    elif response.status_code == 403:
+                        print(f"403 for URL: {url}, trying next URL")
+                        break  # 次のURLを試行
+                    elif response.status_code == 503:
+                        # サービス利用不可の場合は待機してリトライ
+                        await asyncio.sleep(10 * (attempt + 1))
+                        continue
+                    
+                    response.raise_for_status()
+                    # 成功した場合、ループを抜ける
+                    break
+                except HTTPException:
+                    # HTTPExceptionは即座に再発生
+                    raise
+                except requests.exceptions.RequestException as e:
+                    last_error = e
+                    if attempt == 1:  # このURLでの最後の試行
+                        print(f"Failed all attempts for URL: {url}, error: {e}")
+                        break
+                    # 指数バックオフで待機
+                    wait_time = (2 ** attempt) + random.uniform(1, 3)
+                    await asyncio.sleep(wait_time)
+            else:
+                # 内側のループが正常に完了した場合（break されなかった場合）
+                continue
+            # 内側のループが break で抜けた場合、外側のループも継続
+            break
+        
+        # 全てのURLで失敗した場合
+        if response is None or response.status_code != 200:
+            raise HTTPException(
+                status_code=404, 
+                detail=f"Reddit user '{username}' が見つかりません。ユーザー名を確認してください。"
+            )
         
         # Check if response is JSON
         try:
             data = response.json()
         except ValueError:
-            raise HTTPException(status_code=503, detail="Reddit API is not accessible. The service may be temporarily unavailable or blocking automated requests.")
+            raise HTTPException(status_code=503, detail="Reddit APIにアクセスできません。サービスが一時的に利用できないか、自動リクエストがブロックされている可能性があります。")
         
         posts = data.get('data', {}).get('children', [])
+        
+        # 投稿が0件の場合もエラーとする（ユーザーは存在するが投稿がないか、削除されたアカウント）
+        if not posts:
+            raise HTTPException(
+                status_code=404, 
+                detail=f"Reddit user '{username}' の投稿が見つかりません。投稿がないか、削除されたアカウントの可能性があります。"
+            )
+        
         quality_posts = []
         for post in posts:
             post_data = post.get('data', {})
@@ -267,51 +389,55 @@ async def fetch_reddit_posts(username: str) -> str:
         result_text = "\n".join(post_texts)
         
         # データ処理完了
+        # 投稿内容が少なすぎる場合の警告
+        if len(post_texts) < 3 or total_length < 500:
+            print(f"Warning: Limited post data for user {username}. Posts: {len(post_texts)}, Total length: {total_length}")
         
         return result_text
         
     except requests.exceptions.RequestException as e:
-        # Reddit APIアクセスに失敗した場合、より充実したサンプルデータを使用
-        print(f"Reddit API failed for user {username}: {e}")
-        return f"""Sample Reddit Posts for user: {username}
-
-Subreddit: r/technology
-Title: My experience with AI and machine learning in 2024
-Content: Been working with various AI tools this year. The rapid development is incredible but also concerning from an ethical standpoint. What do you think about AI regulation?
-Engagement: 234↑ 67💬
----
-
-Subreddit: r/programming
-Title: Clean code practices that actually matter
-Content: After 5 years of development, I've learned that readable code > clever code. Here are my top 3 principles: 1) Meaningful variable names 2) Small functions 3) Clear comments for business logic
-Engagement: 156↑ 43💬
----
-
-Subreddit: r/webdev
-Title: React vs Vue vs Angular in 2024
-Content: Working on a new project and trying to decide between frameworks. What are your experiences with each? Performance, learning curve, and ecosystem are my main concerns.
-Engagement: 89↑ 32💬
----
-
-Subreddit: r/productivity
-Title: Time management techniques that changed my life
-Content: Switched to the Pomodoro technique 6 months ago. My focus has improved dramatically. Also started using digital minimalism principles - less social media, more deep work.
-Engagement: 145↑ 28💬
----
-
-Subreddit: r/books
-Title: Non-fiction recommendations for personal growth
-Content: Looking for books that have practical applications. Recently read Atomic Habits and it was life-changing. What are your favorite self-improvement books?
-Engagement: 78↑ 51💬
----
-
-Subreddit: r/fitness
-Title: Home workout routine without equipment
-Content: Started working out at home during lockdown and never went back to the gym. Here's my 30-minute bodyweight routine that's kept me in shape for 2 years.
-Engagement: 203↑ 89💬
----"""
+        # Reddit APIアクセスエラーの詳細な判定
+        error_msg = str(e).lower()
+        
+        if "404" in error_msg or "not found" in error_msg:
+            raise HTTPException(
+                status_code=404, 
+                detail=f"Reddit user '{username}' が見つかりません。ユーザー名を確認してください。"
+            )
+        elif "403" in error_msg or "forbidden" in error_msg:
+            raise HTTPException(
+                status_code=403, 
+                detail=f"Reddit user '{username}' の投稿にアクセスできません。プライベートアカウントまたは削除されたアカウントの可能性があります。"
+            )
+        elif "timeout" in error_msg:
+            raise HTTPException(
+                status_code=504, 
+                detail="Reddit APIへの接続がタイムアウトしました。しばらく時間をおいてから再度お試しください。"
+            )
+        else:
+            raise HTTPException(
+                status_code=503, 
+                detail="Reddit APIに一時的にアクセスできません。しばらく時間をおいてから再度お試しください。"
+            )
+    except HTTPException:
+        # HTTPExceptionはそのまま再発生（404, 403, 504など）
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail="An unexpected error occurred while fetching Reddit data.")
+        # その他の予期しないエラー
+        error_msg = str(e).lower()
+        print(f"Unexpected error in fetch_reddit_posts: {e}")  # ログ出力
+        
+        # ユーザー名に関連するエラーかチェック
+        if "user" in error_msg and ("not found" in error_msg or "404" in error_msg):
+            raise HTTPException(
+                status_code=404, 
+                detail=f"Reddit user '{username}' が見つかりません。ユーザー名のスペルを確認してください。"
+            )
+        
+        raise HTTPException(
+            status_code=500, 
+            detail="Reddit データの取得中に予期しないエラーが発生しました。しばらく時間をおいてから再度お試しください。"
+        )
 
 async def generate_gift_recommendations(posts: str, username: str, additional_info: Dict = None) -> Dict:
     global last_request_time, daily_request_count, daily_reset_time
@@ -324,7 +450,7 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     
     # 日次制限チェック（1日1500リクエスト制限、安全のため1200に設定）
     if daily_request_count >= 1200:
-        raise HTTPException(status_code=429, detail="Daily API limit reached. Please try again tomorrow.")
+        raise HTTPException(status_code=429, detail="本日のAPI利用制限に達しました。明日再度お試しください。")
     
     # 分間制限チェック（1分間15リクエスト制限、安全のため13リクエストに設定）
     if last_request_time:
@@ -348,12 +474,15 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     additional_info_text = ""
     if additional_info:
         info_parts = []
-        if additional_info.get("budget"):
-            budget_text = {
-                "プチギフト": "プチギフト範囲（1,000円〜5,000円程度）",
-                "一般的": "一般的な範囲（5,000円〜15,000円程度）",
-                "特別な関係": "特別な関係の範囲（15,000円〜50,000円程度）"
-            }.get(additional_info["budget"], f"予算範囲: {additional_info['budget']}")
+        min_budget = additional_info.get("min_budget")
+        max_budget = additional_info.get("max_budget")
+        if min_budget is not None or max_budget is not None:
+            if min_budget and max_budget:
+                budget_text = f"予算範囲: {min_budget:,}円〜{max_budget:,}円"
+            elif min_budget:
+                budget_text = f"最小予算: {min_budget:,}円以上"
+            elif max_budget:
+                budget_text = f"最大予算: {max_budget:,}円以下"
             info_parts.append(f"予算: {budget_text}")
         
         if additional_info.get("relationship"):
@@ -374,7 +503,13 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     **追加情報（プレゼント選びの参考）:**
     {', '.join(info_parts)}
     
-    ※ 上記の追加情報を考慮して、予算に適した価格帯のプレゼントを提案し、関係性や機会に応じて適切なギフトを選んでください。
+    ※ 上記の追加情報を必ず考慮して、以下の観点でプレゼントを選択してください：
+    
+    【予算制約】: 指定された予算範囲内で最適な価値を提供できる商品を選ぶ。予算が低い場合は実用性重視、高い場合は特別感・品質重視。
+    【関係性考慮】: 恋人・パートナーなら親密で個人的なもの、友人なら気軽で実用的なもの、家族なら思いやりのあるもの、同僚なら適度にフォーマルなものを選ぶ。
+    【シーン配慮】: 誕生日なら記念性重視、クリスマスなら季節感、記念日なら特別感、お祝いなら祝福感、感謝なら実用性を重視。
+    【性別・年代】: 指定された性別・年代に適した商品ジャンルと価格帯を考慮。
+    
     ※ 予算が指定されていない場合は、一般的な価格帯（5,000円〜15,000円程度）で提案してください。
     """
 
@@ -391,6 +526,7 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     3. 投稿で言及している具体的な商品・ブランド・活動・場所などの固有名詞に注目する
     4. その人が抱えている課題や悩み、目標や憧れを投稿から推測する
     5. コメントの内容から、人との関わり方や社会性を分析する
+    6. 【重要】予算・関係性・シーン・性別・年代の制約を厳密に守り、それに最適化されたプレゼントを選ぶ
 
     **出力フォーマット (※ 必ずJSON形式で、ダブルクォート使用)**
     出力は以下のJSON形式に従ってください：
@@ -439,6 +575,12 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     - 「オンラインが好き」「情報収集」「コミュニティ活動」等のReddit利用者なら誰でも当てはまる分析
     - 「高性能パソコン」「ヘッドフォン」「書籍」等のネットユーザーなら欲しそうな汎用商品
     - 表面的な分析や、誰にでも当てはまりそうなプレゼント提案
+    - ギフトカード、体験カタログ、汎用ギフトセットなどの無難すぎる提案
+    
+    **必須要件:**
+    - 各ギフト提案は必ず投稿内容の具体的な部分（サブレディット名、投稿タイトル、コメント内容）を引用して根拠を示すこと
+    - その人の投稿から読み取れる「具体的な活動」「使用しているツール」「関心事」に基づいた提案をすること
+    - 投稿数が少ない場合でも、その限られた情報から最大限パーソナライズされた提案をすること
     
     **検索キーワード生成の重要ルール（最重要！）**
     
@@ -534,8 +676,14 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
             except:
                 pass  # フォールバック処理へ
         
-        # フォールバック処理
-        return create_fallback_result()
+        # フォールバック処理（投稿内容と追加情報を渡す）
+        print(f"AI generation error: {str(e)}")
+        # エラーが深刻な場合は例外を再発生
+        if "API key" in str(e) or "authentication" in str(e).lower():
+            raise HTTPException(status_code=500, detail="AIサービスの設定エラーです。管理者にお問い合わせください。")
+        
+        # それ以外の場合は投稿内容に基づいたフォールバック
+        return create_fallback_result(posts, additional_info)
 
 if __name__ == "__main__":
     import uvicorn

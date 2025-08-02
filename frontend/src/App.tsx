@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import './App.css';
 
 interface UserProfile {
   interests: string[];
@@ -36,6 +35,15 @@ export default function App() {
   const [budgetError, setBudgetError] = useState('');
   const [progress, setProgress] = useState(0);
   const [currentStep, setCurrentStep] = useState('');
+
+  // 予算ボタンのクラス名を生成
+  const getBudgetButtonClass = (range: string) => {
+    const baseClasses = 'px-6 py-3 rounded-xl font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed';
+    const activeClasses = 'bg-gradient-to-r from-rose-400 to-orange-400 text-white shadow-lg transform scale-105';
+    const inactiveClasses = 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200';
+    
+    return `${baseClasses} ${budgetRange === range ? activeClasses : inactiveClasses}`;
+  };
 
   // 予算タブ選択時の処理
   const handleBudgetRangeSelect = (range: string) => {
@@ -98,14 +106,19 @@ export default function App() {
     if (loading) return null; // 分析中は理由を表示しない
     if (!redditId.trim()) return 'Reddit ユーザー名を入力してください';
     if (budgetError) return '予算の設定を確認してください';
+    if (parseInt(minBudget) === 0 && parseInt(maxBudget) === 0) return '予算を入力してください';
     return null;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!redditId.trim()) return;
     
-    // 予算バリデーションチェック
+    // バリデーション
+    if (!redditId.trim()) {
+      setError('Reddit ユーザー名を入力してください。');
+      return;
+    }
+
     if (!validateBudget(minBudget, maxBudget)) {
       return;
     }
@@ -113,60 +126,54 @@ export default function App() {
     setLoading(true);
     setError('');
     setResult(null);
-    setProgress(0);
 
-    // タイマー変数をtryブロックの外で宣言・初期化
-    let progressInterval: NodeJS.Timeout | undefined;
-    let step1Timer: NodeJS.Timeout | undefined;
-    let step2Timer: NodeJS.Timeout | undefined;
-    let step3Timer: NodeJS.Timeout | undefined;
-    let step4Timer: NodeJS.Timeout | undefined;
-    let step5Timer: NodeJS.Timeout | undefined;
+    // プログレスバーのアニメーション
+    let step1Timer: NodeJS.Timeout;
+    let step2Timer: NodeJS.Timeout;
+    let step3Timer: NodeJS.Timeout;
+    let step4Timer: NodeJS.Timeout;
+    let step5Timer: NodeJS.Timeout;
+
+    const progressInterval = setInterval(() => {
+      setProgress(prev => Math.min(prev + 2, 95));
+    }, 500);
+
+    setCurrentStep('🔍 Redditアカウント検索中...');
+    
+    step1Timer = setTimeout(() => {
+      setCurrentStep('📊 投稿履歴を分析中...');
+    }, 3000);
+
+    step2Timer = setTimeout(() => {
+      setCurrentStep('🧠 興味・関心を抽出中...');
+    }, 6000);
+
+    step3Timer = setTimeout(() => {
+      setCurrentStep('🎯 価値観を理解中...');
+    }, 9000);
+
+    step4Timer = setTimeout(() => {
+      setCurrentStep('🎁 最適なギフトを選定中...');
+    }, 12000);
+
+    step5Timer = setTimeout(() => {
+      setCurrentStep('✨ レコメンデーション生成中...');
+    }, 15000);
 
     try {
-      // ステップ1: 開始
-      setCurrentStep('Redditの投稿データを取得中...');
-      setProgress(15);
+      const params = new URLSearchParams();
+      params.append('reddit_id', redditId);
       
-      // 段階的な進捗更新を設定（最適化された処理時間に合わせて調整）
-      progressInterval = setInterval(() => {
-        setProgress(prev => {
-          if (prev < 85) {
-            return prev + 3; // 適度なペースで進捗
-          }
-          return prev;
-        });
-      }, 600); // 最適化されたタイミング
+      // 予算設定
+      const minBudgetNum = parseInt(minBudget) || 0;
+      const maxBudgetNum = parseInt(maxBudget) || 0;
       
-      // ステップ更新のタイマー（最適化されたAPI処理時間3秒に対応）
-      step1Timer = setTimeout(() => {
-        setCurrentStep('投稿内容を整理中...');
-      }, 1500);
+      if (minBudgetNum > 0) {
+        params.append('min_budget', minBudgetNum.toString());
+      }
       
-      step2Timer = setTimeout(() => {
-        setCurrentStep('品質の高い投稿を選別中...');
-      }, 3000);
-      
-      step3Timer = setTimeout(() => {
-        setCurrentStep('AIが興味・関心を分析中...');
-      }, 4500);
-      
-      step4Timer = setTimeout(() => {
-        setCurrentStep('性格・価値観を解析中...');
-      }, 6000);
-      
-      step5Timer = setTimeout(() => {
-        setCurrentStep('最適なギフトを選定中...');
-      }, 8000);
-      
-      // 実際のAPIリクエスト - 追加情報をクエリパラメータとして送信
-      const params = new URLSearchParams({ id: redditId });
-      
-      // 予算情報を送信（プリセット or カスタム）
-      if (budgetRange) {
-        params.append('budget', budgetRange);
-      } else if (minBudget && maxBudget) {
-        params.append('budget', `¥${minBudget}〜¥${maxBudget}`);
+      if (maxBudgetNum > 0) {
+        params.append('max_budget', maxBudgetNum.toString());
       }
       
       if (relationship) params.append('relationship', relationship);
@@ -175,7 +182,7 @@ export default function App() {
       if (occasion) params.append('occasion', occasion);
       
       const apiUrl = process.env.NODE_ENV === 'production' 
-        ? process.env.REACT_APP_API_URL || 'https://your-api-domain.com'
+        ? process.env.REACT_APP_API_URL || 'https://emotigift-backend.onrender.com'
         : 'http://localhost:8000';
       const response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);
       
@@ -185,23 +192,51 @@ export default function App() {
         if (timer) clearTimeout(timer);
       });
       
-      // 完了
-      setCurrentStep('完了！');
       setProgress(100);
+      setCurrentStep('✅ 分析完了！');
       
-      // 結果を即座に設定し、プログレスバーも保持
-      setResult(response.data);
+      setTimeout(() => {
+        setResult(response.data);
+      }, 300);
+      
     } catch (err: any) {
-      // エラー時もタイマーをクリア
-      if (progressInterval) clearInterval(progressInterval);
+      console.error('Error details:', err?.message || err);
+      
+      // すべてのタイマーをクリア
+      clearInterval(progressInterval);
       [step1Timer, step2Timer, step3Timer, step4Timer, step5Timer].forEach(timer => {
         if (timer) clearTimeout(timer);
       });
       
-      if (err.response?.status === 429) {
-        setError('API制限に達しました。しばらく時間をおいてから再度お試しください。');
+      // エラー種別に応じた詳細なメッセージ表示
+      const status = err.response?.status;
+      let detail = err.response?.data?.detail || '';
+      
+      // detailがオブジェクトの場合（バリデーションエラーなど）、文字列に変換
+      if (typeof detail === 'object') {
+        if (Array.isArray(detail)) {
+          // 配列の場合、各エラーメッセージを結合
+          detail = detail.map(item => 
+            typeof item === 'object' ? item.msg || JSON.stringify(item) : String(item)
+          ).join('\n');
+        } else {
+          // オブジェクトの場合、メッセージフィールドを探すか文字列化
+          detail = detail.msg || detail.message || JSON.stringify(detail);
+        }
+      }
+      
+      if (status === 404) {
+        setError(`🔍 ${detail}\n\n確認事項：\n• ユーザー名のスペルミスがないか\n• そのユーザーが実際に存在するか\n• 投稿履歴があるアクティブなアカウントか`);
+      } else if (status === 403) {
+        setError(`🔒 ${detail}\n\n対処法：\n• 別の公開アカウントを試してみてください\n• プライベート設定のアカウントは分析できません`);
+      } else if (status === 429) {
+        setError('⏰ API制限に達しました。\n\nしばらく時間をおいてから再度お試しください。');
+      } else if (status === 504) {
+        setError(`⏱️ ${detail}\n\n対処法：\n• ネットワーク接続を確認してください\n• 少し時間をおいてから再試行してください`);
+      } else if (status === 503) {
+        setError(`🔧 ${detail}\n\n対処法：\n• Reddit側の一時的な問題です\n• 数分後に再度お試しください`);
       } else {
-        setError(err.response?.data?.detail || 'エラーが発生しました。しばらく時間をおいてから再度お試しください。');
+        setError(detail || 'エラーが発生しました。しばらく時間をおいてから再度お試しください。');
       }
     } finally {
       setLoading(false);
@@ -214,32 +249,31 @@ export default function App() {
   };
 
   return (
-    <div className="app-container">
-      <div className="container">
-        <header className="header">
-          <div className="logo-container">
+    <div className="min-h-screen bg-gradient-to-br from-orange-50 via-rose-50 to-pink-100">
+      <div className="container mx-auto px-4 py-8 sm:px-6 lg:px-8">
+        <header className="text-center mb-12">
+          <div className="flex items-center justify-center mb-6">
             <img 
               src="/emotigift-logo.jpg" 
               alt="EmotiGift Logo" 
-              className="logo"
+              className="w-20 h-20 md:w-24 md:h-24 rounded-2xl shadow-lg mr-4"
             />
-            <h1 className="title">
+            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold bg-gradient-to-r from-rose-500 to-orange-500 bg-clip-text text-transparent">
               EmotiGift
             </h1>
           </div>
-          <p className="subtitle">
+          <p className="text-xl md:text-2xl text-rose-800 font-medium mb-2">
             AIが読み解く、心に響く誕生日プレゼント
           </p>
-          <p className="description">
+          <p className="text-base md:text-lg text-rose-700">
             Reddit投稿から興味・価値観を分析し、パーソナライズされたギフトを提案
           </p>
-          
         </header>
 
-        <div className="form-container">
-          <form onSubmit={handleSubmit} className="form">
-            <div className="form-group">
-              <label htmlFor="reddit-id" className="label">
+        <div className="max-w-4xl mx-auto">
+          <form onSubmit={handleSubmit} className="bg-white/90 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8 lg:p-10">
+            <div className="mb-8">
+              <label htmlFor="reddit-id" className="block text-lg font-semibold text-gray-700 mb-2">
                 Reddit ユーザー名を入力
               </label>
               <input
@@ -248,26 +282,26 @@ export default function App() {
                 value={redditId}
                 onChange={(e) => setRedditId(e.target.value)}
                 placeholder="例: spez"
-                className="input"
+                className="w-full px-4 py-3 text-lg border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 disabled:text-rose-400"
                 disabled={loading}
               />
             </div>
 
-            <div className="form-section">
-              <div className="section-header">
-                <span className="section-icon">💰</span>
-                <h3 className="section-title">予算範囲</h3>
+            <div className="mb-8">
+              <div className="flex items-center mb-4">
+                <span className="text-2xl mr-2">💰</span>
+                <h3 className="text-xl font-semibold text-rose-800">予算範囲</h3>
               </div>
-              <p className="section-description">
+              <p className="text-sm text-rose-700 mb-4">
                 プリセットボタンをクリックするか、下の入力欄で金額を直接指定してください。
                 <br />
                 <small>※ 直接入力するとプリセット選択は解除されます</small>
               </p>
               
-              <div className="budget-buttons">
+              <div className="flex flex-wrap gap-4 mb-6">
                 <button
                   type="button"
-                  className={`budget-btn ${budgetRange === 'プチギフト' ? 'active' : ''}`}
+                  className={getBudgetButtonClass('プチギフト')}
                   onClick={() => handleBudgetRangeSelect('プチギフト')}
                   disabled={loading}
                 >
@@ -275,7 +309,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={`budget-btn ${budgetRange === '一般的' ? 'active' : ''}`}
+                  className={getBudgetButtonClass('一般的')}
                   onClick={() => handleBudgetRangeSelect('一般的')}
                   disabled={loading}
                 >
@@ -283,109 +317,87 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className={`budget-btn ${budgetRange === '特別な関係' ? 'active' : ''}`}
+                  className={getBudgetButtonClass('特別な関係')}
                   onClick={() => handleBudgetRangeSelect('特別な関係')}
                   disabled={loading}
                 >
                   特別な関係
                 </button>
               </div>
-              
-              <div className="budget-range-container">
-                <div className="budget-section">
-                  <label className="budget-label">最小額</label>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-rose-700 mb-1">
+                    最小額（円）
+                  </label>
                   <input
                     type="number"
-                    className="budget-input"
                     value={minBudget}
                     onChange={(e) => handleMinBudgetChange(e.target.value)}
+                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
                     placeholder="1000"
+                    min="0"
                     disabled={loading}
                   />
                 </div>
-                <div className="budget-section">
-                  <label className="budget-label">最大額</label>
+                <div>
+                  <label className="block text-sm font-medium text-rose-700 mb-1">
+                    最大額（円）
+                  </label>
                   <input
                     type="number"
-                    className="budget-input"
                     value={maxBudget}
                     onChange={(e) => handleMaxBudgetChange(e.target.value)}
+                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
                     placeholder="30000"
+                    min="0"
                     disabled={loading}
                   />
                 </div>
               </div>
-              
-              <div className="budget-display">
-                ¥{parseInt(minBudget || '0').toLocaleString()} 〜 ¥{parseInt(maxBudget || '0').toLocaleString()}
-              </div>
-              
               {budgetError && (
-                <div className="budget-error">
-                  <span className="error-icon">⚠️</span>
-                  {budgetError}
-                </div>
+                <p className="mt-2 text-sm text-red-600 flex items-center">
+                  <span className="mr-1">⚠️</span> {budgetError}
+                </p>
               )}
             </div>
 
-            <div className="form-section">
-              <div className="section-header">
-                <span className="section-icon">👤</span>
-                <h3 className="section-title">追加情報（任意）</h3>
+            <div className="mb-8">
+              <div className="flex items-center mb-4">
+                <span className="text-2xl mr-2">🎯</span>
+                <h3 className="text-xl font-semibold text-gray-700">その他の情報（任意）</h3>
               </div>
-              <p className="section-description">より具体的で適切なプレゼントを提案するための情報です</p>
-              
-              <div className="additional-info-grid">
-                <div className="info-group">
-                  <label className="info-label">関係性</label>
+              <p className="text-sm text-gray-600 mb-4">
+                より精度の高い提案のために、追加情報を入力できます。
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-rose-700 mb-1">
+                    関係性
+                  </label>
                   <select
                     value={relationship}
                     onChange={(e) => setRelationship(e.target.value)}
-                    className="info-select"
+                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
                     disabled={loading}
                   >
                     <option value="">選択してください</option>
-                    <option value="家族（親）">家族（親）</option>
-                    <option value="家族（子供）">家族（子供）</option>
-                    <option value="家族（兄弟姉妹）">家族（兄弟姉妹）</option>
                     <option value="恋人・パートナー">恋人・パートナー</option>
-                    <option value="配偶者">配偶者</option>
                     <option value="親友">親友</option>
                     <option value="友人">友人</option>
-                    <option value="同僚">同僚</option>
-                    <option value="上司・先輩">上司・先輩</option>
-                    <option value="部下・後輩">部下・後輩</option>
-                    <option value="知人・顔見知り">知人・顔見知り</option>
+                    <option value="家族">家族</option>
+                    <option value="同僚・仕事仲間">同僚・仕事仲間</option>
                   </select>
                 </div>
-                
-                <div className="info-group">
-                  <label className="info-label">機会・シーン</label>
-                  <select
-                    value={occasion}
-                    onChange={(e) => setOccasion(e.target.value)}
-                    className="info-select"
-                    disabled={loading}
-                  >
-                    <option value="">選択してください</option>
-                    <option value="誕生日">誕生日</option>
-                    <option value="クリスマス">クリスマス</option>
-                    <option value="バレンタイン・ホワイトデー">バレンタイン・ホワイトデー</option>
-                    <option value="記念日">記念日</option>
-                    <option value="お礼・感謝">お礼・感謝</option>
-                    <option value="卒業・入学">卒業・入学</option>
-                    <option value="その他">その他</option>
-                  </select>
-                </div>
-              </div>
-              
-              <div className="additional-info-grid">
-                <div className="info-group">
-                  <label className="info-label">性別</label>
+                <div>
+                  <label className="block text-sm font-medium text-rose-700 mb-1">
+                    性別
+                  </label>
                   <select
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
-                    className="info-select"
+                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
                     disabled={loading}
                   >
                     <option value="">選択してください</option>
@@ -394,13 +406,14 @@ export default function App() {
                     <option value="その他">その他</option>
                   </select>
                 </div>
-                
-                <div className="info-group">
-                  <label className="info-label">年齢層</label>
+                <div>
+                  <label className="block text-sm font-medium text-rose-700 mb-1">
+                    年代
+                  </label>
                   <select
                     value={age}
                     onChange={(e) => setAge(e.target.value)}
-                    className="info-select"
+                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
                     disabled={loading}
                   >
                     <option value="">選択してください</option>
@@ -408,230 +421,236 @@ export default function App() {
                     <option value="20代">20代</option>
                     <option value="30代">30代</option>
                     <option value="40代">40代</option>
-                    <option value="50代">50代</option>
-                    <option value="60代以上">60代以上</option>
+                    <option value="50代以上">50代以上</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-rose-700 mb-1">
+                    シーン
+                  </label>
+                  <select
+                    value={occasion}
+                    onChange={(e) => setOccasion(e.target.value)}
+                    className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
+                    disabled={loading}
+                  >
+                    <option value="">選択してください</option>
+                    <option value="誕生日">誕生日</option>
+                    <option value="クリスマス">クリスマス</option>
+                    <option value="記念日">記念日</option>
+                    <option value="お祝い">お祝い</option>
+                    <option value="感謝・お礼">感謝・お礼</option>
                   </select>
                 </div>
               </div>
             </div>
+
             <button
               type="submit"
-              disabled={loading || !redditId.trim() || !!budgetError}
-              className="button submit-button"
+              disabled={loading || !!getButtonDisabledReason()}
+              className="w-full py-4 rounded-xl font-semibold text-white bg-gradient-to-r from-rose-400 to-orange-400 hover:from-rose-500 hover:to-orange-500 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg"
             >
-              <span className="button-icon">🎁</span>
-              {loading ? '分析中...' : 'プレゼントを提案してもらう'}
+              {loading ? '分析中...' : 'AIプレゼント分析を開始'}
             </button>
-            
-            {getButtonDisabledReason() && (
-              <div className="button-disabled-message">
-                <span className="message-icon">💡</span>
-                {getButtonDisabledReason()}
-              </div>
+
+            {getButtonDisabledReason() && !loading && (
+              <p className="mt-2 text-sm text-rose-700 text-center">
+                💡 {getButtonDisabledReason()}
+              </p>
             )}
           </form>
 
-          {(loading || (result && progress > 0)) && (
-            <div className="progress-container">
-              <div className="progress-bar">
-                <div 
-                  className="progress-fill" 
-                  style={{ width: `${progress}%` }}
-                ></div>
+          {loading && (
+            <div className="mt-8 bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg border border-rose-100 p-6">
+              <div className="mb-4">
+                <div className="flex justify-between items-center mb-2">
+                  <span className="text-sm font-medium text-rose-800">{currentStep}</span>
+                  <span className="text-sm font-medium text-rose-800">{progress}%</span>
+                </div>
+                <div className="w-full bg-rose-100 rounded-full h-3 overflow-hidden">
+                  <div 
+                    className="h-full bg-gradient-to-r from-rose-400 to-orange-400 transition-all duration-500 ease-out"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
               </div>
-              <p className="progress-text">{currentStep}</p>
             </div>
           )}
 
           {error && (
-            <div className="error">
-              {error}
+            <div className="mt-8 bg-red-50 border-2 border-red-200 rounded-2xl p-6">
+              <p className="text-red-700 whitespace-pre-line">{error}</p>
             </div>
           )}
 
           {result && (
-            <div className="results">
-              <div className="profile-card">
-                <h2 className="profile-title">ユーザープロフィール分析</h2>
+            <div className="mt-8 space-y-8">
+              <div className="bg-white/95 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8">
+                <h2 className="text-2xl font-bold text-rose-900 mb-6 flex items-center">
+                  <span className="mr-3">👤</span>
+                  ユーザープロフィール分析
+                </h2>
                 
-                <div className="profile-grid">
-                  <div className="profile-section">
-                    <h3>興味関心</h3>
-                    <div className="tag-container">
-                      {result.user_profile?.interests && Array.isArray(result.user_profile.interests) && result.user_profile.interests.length > 0 ? (
-                        result.user_profile.interests.map((interest, idx) => (
-                          <span key={idx} className="tag tag-purple">
-                            {interest && interest.toString().trim() !== "" ? interest : "分析中..."}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="tag tag-purple">
-                          分析中...
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div className="bg-gradient-to-br from-rose-50 to-orange-50 rounded-2xl p-6 border border-rose-100">
+                    <h3 className="text-lg font-semibold text-rose-800 mb-4 flex items-center">
+                      <span className="mr-2">✨</span>
+                      興味・関心
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {result.user_profile.interests.map((interest, index) => (
+                        <span 
+                          key={index} 
+                          className="px-3 py-1 bg-white text-rose-700 rounded-full text-sm font-medium shadow-sm border border-rose-200"
+                        >
+                          {interest}
                         </span>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div className="profile-section">
-                    <h3>性格特性</h3>
-                    <div className="tag-container">
-                      {result.user_profile?.personality_traits?.length > 0 ? (
-                        result.user_profile.personality_traits.map((trait, idx) => (
-                          <span key={idx} className="tag tag-pink">
-                            {trait || "分析中..."}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="tag tag-pink">
-                          分析中...
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div className="profile-section">
-                    <h3>価値観</h3>
-                    <div className="tag-container">
-                      {result.user_profile?.values?.length > 0 ? (
-                        result.user_profile.values.map((value, idx) => (
-                          <span key={idx} className="tag tag-blue">
-                            {value || "分析中..."}
-                          </span>
-                        ))
-                      ) : (
-                        <span className="tag tag-blue">
-                          分析中...
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <h2 className="recommendations-title">🎁 おすすめプレゼント</h2>
-              
-              <div className="recommendations-grid">
-                {result.gift_recommendations.map((gift, idx) => (
-                  <div key={idx} className="recommendation-card">
-                    <div className="recommendation-medal">
-                      <span>
-                        {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}
-                      </span>
-                    </div>
-                    <h3 className="recommendation-title">{gift.name}</h3>
-                    <p className="recommendation-category">{gift.category}</p>
-                    <div className="recommendation-reason">
-                      {gift.reason.split('\n').map((paragraph, pIdx) => (
-                        <p key={pIdx}>{paragraph}</p>
                       ))}
                     </div>
-                    <div className="link-buttons">
-                      {gift.amazon_link && (
-                        <a 
-                          href={gift.amazon_link} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="amazon-link-button"
+                  </div>
+
+                  <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-2xl p-6 border border-orange-100">
+                    <h3 className="text-lg font-semibold text-orange-800 mb-4 flex items-center">
+                      <span className="mr-2">🎯</span>
+                      性格・特徴
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {result.user_profile.personality_traits.map((trait, index) => (
+                        <span 
+                          key={index} 
+                          className="px-3 py-1 bg-white text-orange-700 rounded-full text-sm font-medium shadow-sm border border-orange-200"
                         >
-                          🛒 Amazonで探す
-                        </a>
-                      )}
-                      {gift.rakuten_link && (
-                        <a 
-                          href={gift.rakuten_link} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="rakuten-link-button"
-                        >
-                          🛍 楽天で探す
-                        </a>
-                      )}
+                          {trait}
+                        </span>
+                      ))}
                     </div>
                   </div>
-                ))}
+
+                  <div className="bg-gradient-to-br from-amber-50 to-yellow-50 rounded-2xl p-6 border border-amber-100">
+                    <h3 className="text-lg font-semibold text-amber-800 mb-4 flex items-center">
+                      <span className="mr-2">💎</span>
+                      価値観
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {result.user_profile.values.map((value, index) => (
+                        <span 
+                          key={index} 
+                          className="px-3 py-1 bg-white text-amber-700 rounded-full text-sm font-medium shadow-sm border border-amber-200"
+                        >
+                          {value}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white/95 backdrop-blur-sm rounded-3xl shadow-xl border border-rose-100 p-6 md:p-8">
+                <h2 className="text-2xl font-bold text-rose-900 mb-6 flex items-center">
+                  <span className="mr-3">🎁</span>
+                  AIおすすめプレゼント
+                </h2>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {result.gift_recommendations.map((gift, index) => (
+                    <div 
+                      key={index} 
+                      className="bg-gradient-to-br from-rose-50 to-orange-50 rounded-2xl p-6 shadow-lg hover:shadow-xl transition-shadow border border-rose-100"
+                    >
+                      <div className="mb-4">
+                        <h3 className="text-lg font-bold text-rose-900 mb-2">{gift.name}</h3>
+                        <span className="inline-block px-3 py-1 bg-white text-rose-600 rounded-full text-xs font-medium shadow-sm border border-rose-200">
+                          {gift.category}
+                        </span>
+                      </div>
+                      
+                      <div className="text-rose-800 mb-6 text-sm leading-relaxed">
+                        {gift.reason.split('。').filter(sentence => sentence.trim()).map((sentence, sentenceIndex) => (
+                          <p key={sentenceIndex} className="mb-2 last:mb-0">
+                            {sentence.trim()}。
+                          </p>
+                        ))}
+                      </div>
+                      
+                      <div className="flex flex-col gap-3">
+                        {gift.amazon_link && (
+                          <a 
+                            href={gift.amazon_link} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="w-full py-2 px-4 bg-gradient-to-r from-orange-400 to-red-400 hover:from-orange-500 hover:to-red-500 text-white rounded-lg font-medium text-center transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
+                          >
+                            <span className="text-lg">🛒</span>
+                            Amazonで見る
+                          </a>
+                        )}
+                        {gift.rakuten_link && (
+                          <a 
+                            href={gift.rakuten_link} 
+                            target="_blank" 
+                            rel="noopener noreferrer"
+                            className="w-full py-2 px-4 bg-gradient-to-r from-red-400 to-pink-400 hover:from-red-500 hover:to-pink-500 text-white rounded-lg font-medium text-center transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2"
+                          >
+                            <span className="text-lg">🛍️</span>
+                            楽天で見る
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
-          )}
-
-          {!loading && !result && (
-            <>
-              <div className="features-section">
-                <h2 className="features-title">✨ こんな時に便利！</h2>
-                <div className="features-grid">
-                  <div className="feature-card">
-                    <div className="feature-icon">😅</div>
-                    <h3>プレゼント選びが苦手</h3>
-                    <p>「何をあげればいいかわからない...」そんな悩みを解決！相手の投稿から自動で最適なギフトを見つけます</p>
-                  </div>
-                  <div className="feature-card">
-                    <div className="feature-icon">💝</div>
-                    <h3>特別感のあるプレゼント</h3>
-                    <p>相手の趣味や興味を深く理解した、心のこもったプレゼントで驚きと感動を演出</p>
-                  </div>
-                  <div className="feature-card">
-                    <div className="feature-icon">⏰</div>
-                    <h3>時間がない時も安心</h3>
-                    <p>数分で分析完了！忙しい中でも相手にぴったりのギフトが見つかります</p>
-                  </div>
-                  <div className="feature-card">
-                    <div className="feature-icon">🎯</div>
-                    <h3>失敗しないギフト選び</h3>
-                    <p>「なぜこの商品なのか」理由も一緒に教えてくれるので、自信を持ってプレゼントできます</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="faq-section">
-                <h2 className="faq-title">🤔 よくある質問</h2>
-                <div className="faq-grid">
-                  <div className="faq-item">
-                    <h3>😊 本当に喜んでもらえる？</h3>
-                    <p>相手の投稿から趣味や興味を分析するので、普通では思いつかないような「その人らしい」プレゼントが見つかります！</p>
-                  </div>
-                  <div className="faq-item">
-                    <h3>🔐 個人情報は大丈夫？</h3>
-                    <p>安心してください！公開されている投稿だけを見て、個人情報は一切保存しません。</p>
-                  </div>
-                  <div className="faq-item">
-                    <h3>💸 お金はかかる？</h3>
-                    <p>完全無料です！何度でも気軽にお使いいただけます。</p>
-                  </div>
-                  <div className="faq-item">
-                    <h3>🤷‍♀️ 難しい操作はある？</h3>
-                    <p>ユーザー名を入力するだけ！誰でも簡単に使えます。</p>
-                  </div>
-                </div>
-              </div>
-            </>
           )}
         </div>
 
-        <footer className="footer">
-          <div className="footer-content">
-            <div className="footer-section">
-              <h3>🎁 EmotiGift</h3>
-              <p>AIが読み解く、心に響く誕生日プレゼント</p>
-            </div>
-            <div className="footer-section">
-              <h4>🚀 サービス内容</h4>
-              <ul>
-                <li>Reddit投稿から興味・価値観を分析</li>
-                <li>パーソナライズされたギフト提案</li>
-                <li>失敗しないプレゼント選び</li>
-              </ul>
-            </div>
-            <div className="footer-section">
-              <h4>✨ 特徴</h4>
-              <ul>
-                <li>AI分析による精度の高い提案</li>
-                <li>完全無料でご利用可能</li>
-                <li>ユーザー名入力だけの簡単操作</li>
-                <li>個人情報は一切保存しません</li>
-              </ul>
+        <footer className="mt-16 text-center text-rose-700">
+          <div className="mb-8">
+            <h3 className="text-xl font-semibold mb-4 text-rose-800">EmotiGiftの特徴</h3>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl mx-auto">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
+                <div className="text-3xl mb-3">🔍</div>
+                <h4 className="font-semibold mb-2 text-rose-800">深い理解</h4>
+                <p className="text-sm text-rose-700">Reddit投稿から本当の興味や価値観を読み取ります</p>
+              </div>
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
+                <div className="text-3xl mb-3">🎯</div>
+                <h4 className="font-semibold mb-2 text-rose-800">的確な提案</h4>
+                <p className="text-sm text-rose-700">予算と関係性に応じた最適なギフトを厳選</p>
+              </div>
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
+                <div className="text-3xl mb-3">💝</div>
+                <h4 className="font-semibold mb-2 text-rose-800">感動体験</h4>
+                <p className="text-sm text-rose-700">相手の心に響く、思い出に残るプレゼント選び</p>
+              </div>
             </div>
           </div>
-          <div className="footer-bottom">
-            <p>&copy; 2025 EmotiGift - Reddit投稿から興味・価値観を分析し、パーソナライズされたギフトを提案 ❤️</p>
+
+          <div className="mb-8">
+            <h3 className="text-xl font-semibold mb-4 text-rose-800">よくある質問</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto text-left">
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
+                <h4 className="font-semibold mb-2 text-rose-800">Q: どんなRedditアカウントが分析できますか？</h4>
+                <p className="text-sm text-rose-700">A: 公開設定で、ある程度の投稿履歴があるアカウントが対象です。プライベート設定のアカウントは分析できません。</p>
+              </div>
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
+                <h4 className="font-semibold mb-2 text-rose-800">Q: 分析にどのくらい時間がかかりますか？</h4>
+                <p className="text-sm text-rose-700">A: 通常20〜30秒程度で完了します。投稿数が多い場合は、もう少し時間がかかることがあります。</p>
+              </div>
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
+                <h4 className="font-semibold mb-2 text-rose-800">Q: プライバシーは守られますか？</h4>
+                <p className="text-sm text-rose-700">A: はい。分析は一時的に行われ、個人情報は保存されません。公開情報のみを使用します。</p>
+              </div>
+              <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
+                <h4 className="font-semibold mb-2 text-rose-800">Q: 提案されたギフトが合わない場合は？</h4>
+                <p className="text-sm text-rose-700">A: 追加情報（関係性、年齢など）を入力して再分析することで、より精度の高い提案が得られます。</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-sm text-rose-600">
+            <p className="mb-2">© 2024 EmotiGift - AIが導く、心に響くギフト選び</p>
+            <p>Made with ❤️ for thoughtful gift giving</p>
           </div>
         </footer>
       </div>
