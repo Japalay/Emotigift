@@ -182,7 +182,7 @@ export default function App() {
       if (occasion) params.append('occasion', occasion);
       
       const apiUrl = process.env.REACT_APP_API_URL || 'http://localhost:8000';
-      const response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);      
+      const response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);
       
       // すべてのタイマーをクリア
       clearInterval(progressInterval);
