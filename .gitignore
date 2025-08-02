@@ -46,16 +46,18 @@ yarn.lock
 frontend/build/
 frontend/.eslintcache
 
-# Environment Variables
+# Environment Variables (機密情報を含む可能性があるため除外)
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
 backend/.env
+backend/.env.*
+!backend/.env.example
 frontend/.env
+frontend/.env.*
+!frontend/.env.example
 
-# Production templates are tracked for deployment reference
+# Only .env.example files should be tracked for deployment reference
 
 # IDE
 .vscode/
