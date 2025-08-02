@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
+import { HeartProgress } from './HeartProgress';
 
 interface UserProfile {
   interests: string[];
@@ -461,19 +462,12 @@ export default function App() {
           </form>
 
           {loading && (
-            <div className="mt-8 bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg border border-rose-100 p-6">
-              <div className="mb-4">
-                <div className="flex justify-between items-center mb-2">
-                  <span className="text-sm font-medium text-rose-800">{currentStep}</span>
-                  <span className="text-sm font-medium text-rose-800">{progress}%</span>
-                </div>
-                <div className="w-full bg-rose-100 rounded-full h-3 overflow-hidden">
-                  <div 
-                    className="h-full bg-gradient-to-r from-rose-400 to-orange-400 transition-all duration-500 ease-out"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-              </div>
+            <div className="mt-6 bg-white/90 backdrop-blur-sm rounded-2xl shadow-lg border border-rose-100 p-4 max-w-md mx-auto">
+              <HeartProgress
+                progress={progress}
+                currentStep={currentStep}
+                isLoading={loading}
+              />
             </div>
           )}
 

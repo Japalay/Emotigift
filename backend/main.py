@@ -80,124 +80,6 @@ def generate_rakuten_search_url(gift_name: str, category: str = "") -> str:
     encoded_keywords = urllib.parse.quote(optimized_keywords)
     return f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
 
-def create_fallback_result(posts: str = None, additional_info: Dict = None) -> Dict:
-    """Reddit API制限時のデモ用フォールバック結果"""
-    
-    # ユーザー名に基づいた仮想的な分析
-    username_hints = []
-    if additional_info:
-        username = additional_info.get("username", "")
-        if "debate" in username.lower():
-            username_hints = ["discussion", "philosophy", "reading"]
-        elif "tech" in username.lower() or "dev" in username.lower():
-            username_hints = ["tech", "programming"]
-        elif "game" in username.lower():
-            username_hints = ["gaming"]
-        elif "music" in username.lower():
-            username_hints = ["music"]
-    
-    # デフォルトで多様なカテゴリを含める
-    categories_found = username_hints if username_hints else ["tech", "reading", "lifestyle"]
-    # カテゴリに基づいたギフト提案
-    recommendations = []
-    
-    # 予算情報を取得
-    min_budget = additional_info.get("min_budget") if additional_info else None
-    max_budget = additional_info.get("max_budget") if additional_info else None
-    relationship = additional_info.get("relationship") if additional_info else None
-    
-    if "tech" in categories_found:
-        if max_budget and max_budget >= 20000:
-            recommendations.append({
-                "name": "高品質プログラミング用キーボード",
-                "reason": f"技術系の投稿から推測される興味に基づき、予算{max_budget:,}円を活かした高品質なプログラミング環境向上アイテムをお勧めします。\n\n{relationship}への贈り物として、日々の作業効率を向上させる特別なキーボードが最適です。",
-                "category": "PC周辺機器",
-                "amazon_keywords": "メカニカルキーボード",
-                "rakuten_keywords": "プログラミング キーボード"
-            })
-        else:
-            recommendations.append({
-                "name": "プログラミング関連書籍",
-                "reason": f"技術系の投稿から推測される興味に基づき、知識向上に役立つ書籍をお勧めします。\n\n{relationship or '相手'}への思いやりのある贈り物として最適です。",
-                "category": "書籍",
-                "amazon_keywords": "プログラミング 本",
-                "rakuten_keywords": "プログラミング 書籍"
-            })
-    
-    if "gaming" in categories_found:
-        recommendations.append({
-            "name": "ゲーミングアクセサリー",
-            "reason": "ゲーム関連の投稿が見られるため、ゲーム体験を向上させるアクセサリーがおすすめです",
-            "category": "ゲーム周辺機器",
-            "amazon_keywords": "ゲーミング マウス",
-            "rakuten_keywords": "ゲーミング アクセサリー"
-        })
-    
-    if "reading" in categories_found:
-        recommendations.append({
-            "name": "電子書籍リーダー・読書グッズ",
-            "reason": "読書に関する投稿が見られるため、読書体験を豊かにするアイテムがおすすめです",
-            "category": "読書用品",
-            "amazon_keywords": "ブックカバー 読書灯",
-            "rakuten_keywords": "読書 グッズ"
-        })
-    
-    # 追加情報に基づくカスタマイズ
-    if additional_info and additional_info.get("budget") == "プチギフト":
-        # プチギフトの場合は価格を抑えたアイテムを提案
-        recommendations = [{
-            "name": "ミニギフトセット",
-            "reason": "プチギフトの予算に合わせた、気軽に贈れるギフトセットです",
-            "category": "ギフトセット",
-            "amazon_keywords": "プチギフト セット",
-            "rakuten_keywords": "プチギフト 1000円"
-        }] + recommendations[:2]
-    
-    # 最低限の提案を確保
-    if len(recommendations) < 3:
-        recommendations.append({
-            "name": "パーソナライズドギフト",
-            "reason": "投稿から詳細な趣味が読み取れないため、カスタマイズ可能なギフトをおすすめします",
-            "category": "カスタムギフト",
-            "amazon_keywords": "名入れ ギフト",
-            "rakuten_keywords": "オリジナル プレゼント"
-        })
-    
-    # ユーザー名に基づいた仮想プロフィール
-    username = additional_info.get("username", "") if additional_info else ""
-    
-    # より具体的なプロフィール生成
-    if "debate" in username.lower():
-        profile = {
-            "interests": ["哲学", "議論・ディベート", "読書", "社会問題"],
-            "personality_traits": ["論理的思考", "好奇心旺盛", "批判的思考"],
-            "values": ["真実の追求", "公平性", "知的誠実さ"]
-        }
-    elif "tech" in username.lower() or "dev" in username.lower():
-        profile = {
-            "interests": ["プログラミング", "テクノロジー", "イノベーション", "学習"],
-            "personality_traits": ["問題解決志向", "創造的", "継続学習"],
-            "values": ["効率性", "品質", "技術的卓越性"]
-        }
-    else:
-        profile = {
-            "interests": ["読書", "学習", "趣味探求", "新しい体験"],
-            "personality_traits": ["好奇心", "開放性", "思慮深さ"],
-            "values": ["成長", "バランス", "品質重視"]
-        }
-    
-    fallback_result = {
-        "user_profile": profile,
-        "gift_recommendations": recommendations[:3]
-    }
-    
-    # 検索リンクを追加
-    for gift in fallback_result["gift_recommendations"]:
-        category = gift.get("category", "")
-        gift["amazon_link"] = generate_amazon_search_url(gift["amazon_keywords"], category)
-        gift["rakuten_link"] = generate_rakuten_search_url(gift["rakuten_keywords"], category)
-
-    return fallback_result
 
 @app.get("/")
 async def root():
@@ -234,31 +116,26 @@ async def analyze_reddit_user(
         reddit_posts = await fetch_reddit_posts(reddit_id)
         
         if not reddit_posts:
-            # Reddit APIアクセス失敗時はフォールバック機能を使用
-            print(f"Reddit API failed for user {reddit_id}, using fallback")
-            fallback_info = additional_info.copy() if additional_info else {}
-            fallback_info["username"] = reddit_id
-            return create_fallback_result(None, fallback_info)
+            # Reddit APIアクセス失敗時はエラーを返す
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{reddit_id}' の投稿データを取得できませんでした。ユーザー名を確認するか、別のアカウントをお試しください。"
+            )
         
         recommendations = await generate_gift_recommendations(reddit_posts, reddit_id, additional_info)
         
         return recommendations
         
     except HTTPException as http_ex:
-        # Reddit APIが完全にブロックされている場合のフォールバック
-        if http_ex.status_code in [404, 403, 503]:
-            print(f"Reddit API blocked for user {reddit_id}, using fallback")
-            fallback_info = additional_info.copy() if additional_info else {}
-            fallback_info["username"] = reddit_id
-            return create_fallback_result(None, fallback_info)
-        else:
-            raise
+        # HTTPExceptionはそのまま再発生（適切なエラーメッセージと共に）
+        raise
     except Exception as e:
-        # その他のエラーでもフォールバック機能を試行
-        print(f"Unexpected error for user {reddit_id}: {e}, using fallback")
-        fallback_info = additional_info.copy() if additional_info else {}
-        fallback_info["username"] = reddit_id
-        return create_fallback_result(None, fallback_info)
+        # その他のエラーの場合も適切なエラーメッセージを返す
+        print(f"Unexpected error for user {reddit_id}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="プレゼント分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
+        )
 
 # User-Agentのローテーション用リスト（より信頼性の高いUA）
 USER_AGENTS = [
@@ -437,9 +314,17 @@ async def fetch_reddit_posts(username: str) -> str:
         result_text = "\n".join(post_texts)
         
         # データ処理完了
-        # 投稿内容が少なすぎる場合の警告
+        # 投稿内容が非常に少なすぎる場合のエラー（閾値を下げて、より多くのケースで分析実行）
+        if len(post_texts) < 1 or total_length < 100:
+            print(f"Warning: Insufficient post data for user {username}. Posts: {len(post_texts)}, Total length: {total_length}")
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{username}' の投稿データが不足しています。プレゼント提案にはある程度の投稿履歴が必要です。より活発に投稿しているアカウントをお試しください。"
+            )
+        
+        # データが少ない場合の警告（エラーではなく分析は続行）
         if len(post_texts) < 3 or total_length < 500:
-            print(f"Warning: Limited post data for user {username}. Posts: {len(post_texts)}, Total length: {total_length}")
+            print(f"Warning: Limited but analyzable post data for user {username}. Posts: {len(post_texts)}, Total length: {total_length}. Proceeding with analysis.")
         
         return result_text
         
@@ -625,10 +510,18 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     - 表面的な分析や、誰にでも当てはまりそうなプレゼント提案
     - ギフトカード、体験カタログ、汎用ギフトセットなどの無難すぎる提案
     
+    **データ不足時の対応（重要！）:**
+    - 投稿数が少ない場合やデータが限られている場合でも、必ず以下を実行してください：
+      1. 利用可能な投稿から具体的な固有名詞（商品名、ブランド名、技術名、趣味の専門用語）を抽出
+      2. サブレディット名から専門分野や興味領域を特定
+      3. 投稿のトーンや文体から性格特性を推測
+      4. 少ないデータでも、その人だけの特徴を見つけ出すことに集中
+    - データが不十分でもエラーを返さず、限られた情報から最大限パーソナライズされた提案を行う
+    
     **必須要件:**
     - 各ギフト提案は必ず投稿内容の具体的な部分（サブレディット名、投稿タイトル、コメント内容）を引用して根拠を示すこと
     - その人の投稿から読み取れる「具体的な活動」「使用しているツール」「関心事」に基づいた提案をすること
-    - 投稿数が少ない場合でも、その限られた情報から最大限パーソナライズされた提案をすること
+    - 投稿数が限られていても、その中から最も特徴的な要素を見つけて、それを中心とした提案をすること
     
     **検索キーワード生成の重要ルール（最重要！）**
     
@@ -730,8 +623,11 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
         if "API key" in str(e) or "authentication" in str(e).lower():
             raise HTTPException(status_code=500, detail="AIサービスの設定エラーです。管理者にお問い合わせください。")
         
-        # それ以外の場合は投稿内容に基づいたフォールバック
-        return create_fallback_result(posts, additional_info)
+        # それ以外の場合もエラーを返す
+        raise HTTPException(
+            status_code=500, 
+            detail="プレゼント提案の生成中にエラーが発生しました。投稿データが不足しているか、分析に必要な情報が見つかりませんでした。"
+        )
 
 if __name__ == "__main__":
     import uvicorn
