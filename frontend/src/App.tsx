@@ -135,38 +135,33 @@ export default function App() {
     setProgress(0);
     setCurrentStep('');
 
-    // プログレスバーのアニメーション
+    // プログレスバーのアニメーション（高速化）
     let step1Timer: NodeJS.Timeout;
     let step2Timer: NodeJS.Timeout;
     let step3Timer: NodeJS.Timeout;
     let step4Timer: NodeJS.Timeout;
-    let step5Timer: NodeJS.Timeout;
 
     const progressInterval = setInterval(() => {
-      setProgress(prev => Math.min(prev + 2, 95));
-    }, 500);
+      setProgress(prev => Math.min(prev + 5, 90)); // 90%まで高速化
+    }, 300); // 間隔短縮
 
     setCurrentStep('🔍 Redditアカウント検索中...');
     
     step1Timer = setTimeout(() => {
-      setCurrentStep('📊 投稿履歴を分析中...');
-    }, 3000);
+      setCurrentStep('📊 投稿・コメント分析中...');
+    }, 1500); // 短縮
 
     step2Timer = setTimeout(() => {
-      setCurrentStep('🧠 興味・関心を抽出中...');
-    }, 6000);
+      setCurrentStep('🧠 AI分析実行中...');
+    }, 3000); // 短縮
 
     step3Timer = setTimeout(() => {
-      setCurrentStep('🎯 価値観を理解中...');
-    }, 9000);
+      setCurrentStep('🎁 プレゼント選定中...');
+    }, 4500); // 短縮
 
     step4Timer = setTimeout(() => {
-      setCurrentStep('🎁 最適なギフトを選定中...');
-    }, 12000);
-
-    step5Timer = setTimeout(() => {
-      setCurrentStep('✨ レコメンデーション生成中...');
-    }, 15000);
+      setCurrentStep('✨ 最終調整中...');
+    }, 6000); // 短縮
 
     try {
       const params = new URLSearchParams();
@@ -197,7 +192,7 @@ export default function App() {
       
       // すべてのタイマーをクリア
       clearInterval(progressInterval);
-      [step1Timer, step2Timer, step3Timer, step4Timer, step5Timer].forEach(timer => {
+      [step1Timer, step2Timer, step3Timer, step4Timer].forEach(timer => {
         if (timer) clearTimeout(timer);
       });
       
@@ -213,7 +208,7 @@ export default function App() {
       
       // すべてのタイマーをクリア
       clearInterval(progressInterval);
-      [step1Timer, step2Timer, step3Timer, step4Timer, step5Timer].forEach(timer => {
+      [step1Timer, step2Timer, step3Timer, step4Timer].forEach(timer => {
         if (timer) clearTimeout(timer);
       });
       

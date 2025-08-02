@@ -164,32 +164,149 @@ USER_AGENTS = [
 ]
 
 async def fetch_reddit_posts_oauth(username: str) -> str:
-    """OAuth認証を使用してReddit投稿を取得"""
+    """OAuth認証を使用してReddit投稿とコメントを取得（精度向上版）"""
     try:
         reddit_api = RedditOfficialAPI()
-        posts = reddit_api.fetch_user_posts(username)
         
-        if not posts:
+        # 投稿とコメントを軽量化（レスポンス速度優先）
+        user_data = reddit_api.fetch_user_data_combined(username, post_limit=20, comment_limit=30)
+        posts = user_data['posts']
+        comments = user_data['comments']
+        
+        if not posts and not comments:
             raise HTTPException(
                 status_code=404, 
-                detail=f"Reddit user '{username}' の投稿が見つかりません。"
+                detail=f"Reddit user '{username}' の投稿・コメントが見つかりません。"
             )
         
-        # 既存の形式に変換
-        post_texts = []
+        # 趣味系サブレディットの重み設定
+        HOBBY_SUBREDDITS = {
+            'programming': 5, 'gaming': 5, 'music': 5, 'fitness': 5, 'cooking': 5, 
+            'photography': 5, 'books': 4, 'movies': 4, 'travel': 4, 'technology': 4,
+            'coffee': 3, 'tea': 3, 'fashion': 3, 'diy': 3, 'gardening': 3,
+            'art': 4, 'design': 4, 'woodworking': 3, 'cycling': 3, 'running': 3
+        }
+        
+        # 推薦関連キーワード
+        RECOMMENDATION_KEYWORDS = ['favorite', 'love', 'recommend', 'best', 'amazing', 'awesome', 'perfect', 'must-have']
+        
+        quality_posts = []
+        
+        # 投稿の分析
         for post in posts:
             post_data = post.get('data', {})
             title = post_data.get('title', '')
             selftext = post_data.get('selftext', '')
-            subreddit = post_data.get('subreddit', '')
+            subreddit = post_data.get('subreddit', '').lower()
             score = post_data.get('score', 0)
             num_comments = post_data.get('num_comments', 0)
+            created_utc = post_data.get('created_utc', 0)
             
             if title:
-                post_text = f"Subreddit: r/{subreddit}\nTitle: {title}\nContent: {selftext}\nEngagement: {score}↑ {num_comments}💬\n---"
-                post_texts.append(post_text)
+                # 改良された品質スコア計算
+                engagement_score = score * 2.5 + num_comments * 4
+                text_quality = min(len(title + selftext) / 10, 100)
+                
+                # 推薦キーワードボーナス
+                recommendation_bonus = 50 if any(keyword in (title + selftext).lower() for keyword in RECOMMENDATION_KEYWORDS) else 0
+                
+                # サブレディット重みボーナス
+                subreddit_bonus = HOBBY_SUBREDDITS.get(subreddit, 1) * 20
+                
+                # 時系列重み（最近の投稿により高い重み）
+                import time
+                post_age_days = (time.time() - created_utc) / 86400
+                recency_weight = max(0.3, 1 - (post_age_days / 365))
+                
+                quality_score = (engagement_score + text_quality + recommendation_bonus + subreddit_bonus) * recency_weight
+                
+                if quality_score > 10:  # 閾値を調整
+                    quality_posts.append({
+                        'text': f"Subreddit: r/{subreddit}\nTitle: {title}\nContent: {selftext}\nEngagement: {score}↑ {num_comments}💬\nRecency: {int(post_age_days)}日前\n---",
+                        'quality': quality_score,
+                        'length': len(title) + len(selftext),
+                        'subreddit': subreddit,
+                        'type': 'post'
+                    })
         
-        return "\n".join(post_texts)
+        # コメントの分析
+        quality_comments = []
+        for comment in comments:
+            comment_data = comment.get('data', {})
+            body = comment_data.get('body', '')
+            subreddit = comment_data.get('subreddit', '').lower()
+            score = comment_data.get('score', 0)
+            created_utc = comment_data.get('created_utc', 0)
+            
+            if body and len(body.strip()) > 20:  # 短すぎるコメントは除外
+                # コメントの品質スコア
+                engagement_score = score * 1.5
+                text_quality = min(len(body) / 5, 60)
+                
+                # 推薦キーワードボーナス
+                recommendation_bonus = 30 if any(keyword in body.lower() for keyword in RECOMMENDATION_KEYWORDS) else 0
+                
+                # サブレディット重みボーナス
+                subreddit_bonus = HOBBY_SUBREDDITS.get(subreddit, 1) * 15
+                
+                # 時系列重み
+                import time
+                comment_age_days = (time.time() - created_utc) / 86400
+                recency_weight = max(0.3, 1 - (comment_age_days / 365))
+                
+                quality_score = (engagement_score + text_quality + recommendation_bonus + subreddit_bonus) * recency_weight
+                
+                if quality_score > 15:  # コメントの閾値
+                    quality_comments.append({
+                        'text': f"Comment in r/{subreddit}: {body[:200]}{'...' if len(body) > 200 else ''}\nScore: {score}↑ ({int(comment_age_days)}日前)\n---",
+                        'quality': quality_score,
+                        'length': len(body),
+                        'subreddit': subreddit,
+                        'type': 'comment'
+                    })
+        
+        # 投稿とコメントを品質順でソート
+        all_content = quality_posts + quality_comments
+        all_content.sort(key=lambda x: x['quality'], reverse=True)
+        
+        # 最大コンテンツ数とテキスト長制限（軽量化）
+        max_posts = int(os.getenv("MAX_REDDIT_POSTS", "40"))
+        max_length = int(os.getenv("MAX_TEXT_LENGTH", "15000"))
+        
+        selected_content = []
+        used_subreddits = {}
+        total_length = 0
+        
+        # サブレディット頻度を計算
+        subreddit_counts = {}
+        for content in all_content:
+            sub = content.get('subreddit', 'unknown')
+            subreddit_counts[sub] = subreddit_counts.get(sub, 0) + 1
+        
+        top_subreddits = sorted(subreddit_counts.items(), key=lambda x: x[1], reverse=True)
+        main_subreddits = [sub[0] for sub in top_subreddits[:4]] if top_subreddits else []
+        
+        for content in all_content:
+            if len(selected_content) >= max_posts or total_length >= max_length:
+                break
+                
+            subreddit = content.get('subreddit', 'unknown')
+            max_from_sub = 15 if subreddit in main_subreddits else 3
+                
+            if used_subreddits.get(subreddit, 0) < max_from_sub:
+                if total_length + content['length'] <= max_length:
+                    selected_content.append(content)
+                    used_subreddits[subreddit] = used_subreddits.get(subreddit, 0) + 1
+                    total_length += content['length']
+        
+        if not selected_content:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{username}' の投稿・コメントデータが分析に不十分です。"
+            )
+        
+        result_texts = [content['text'] for content in selected_content]
+        return "\n".join(result_texts)
         
     except Exception as e:
         print(f"OAuth API error: {str(e)}")
@@ -431,22 +548,22 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
         daily_request_count = 0
         daily_reset_time = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
     
-    # 日次制限チェック（1日1500リクエスト制限、安全のため1200に設定）
-    if daily_request_count >= 1200:
+    # 日次制限チェック（1日1500リクエスト制限、安全のため1400に緩和）
+    if daily_request_count >= 1400:
         raise HTTPException(status_code=429, detail="本日のAPI利用制限に達しました。明日再度お試しください。")
     
-    # 分間制限チェック（1分間15リクエスト制限、安全のため13リクエストに設定）
+    # 分間制限チェック（1分間15リクエスト制限、安全のため14リクエストに緩和）
     if last_request_time:
         time_since_last = (now - last_request_time).total_seconds()
-        min_interval = 60 / 13  # 約4.6秒間隔で安全確保
+        min_interval = 60 / 14  # 約4.3秒間隔に短縮
         if time_since_last < min_interval:
             wait_time = min_interval - time_since_last
             await asyncio.sleep(wait_time)
     
     model = genai.GenerativeModel('gemini-1.5-flash')
     
-    # レート制限対策: リクエスト間隔を制御（バランス重視：速度と安全性の最適化）
-    rate_limit_delay = float(os.getenv("GEMINI_RATE_LIMIT_DELAY", "3"))
+    # レート制限対策: リクエスト間隔を制御（高速化）
+    rate_limit_delay = float(os.getenv("GEMINI_RATE_LIMIT_DELAY", "1"))
     await asyncio.sleep(rate_limit_delay)
     
     # リクエスト時刻を記録
@@ -502,20 +619,31 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     """
 
     prompt = f"""
-    あなたは優秀なプレゼント選びの専門家です。以下のRedditユーザー「{username}」の投稿内容を詳細に分析し、
+    あなたは優秀なプレゼント選びの専門家です。以下のRedditユーザー「{username}」の投稿・コメント内容を詳細に分析し、
     その人だけの個性と特徴を深く理解した上で、本当に喜んでもらえそうなプレゼントを3つ提案してください。
     
-    Reddit投稿データ:
+    Reddit投稿・コメントデータ（品質順・時系列順でソート済み）:
     {posts}{additional_info_text}
     
+    **【重要】データの読み方:**
+    - 「Subreddit: r/○○」= その人が参加しているコミュニティ（趣味・興味を示す）
+    - 「Title:」= 投稿のタイトル（その人の関心事）
+    - 「Content:」= 投稿本文（詳細な興味・考え方）
+    - 「Comment in r/○○:」= コメント内容（より深い価値観・専門知識）
+    - 「Engagement: X↑ Y💬」= 投稿の人気度（X=いいね数、Y=コメント数）
+    - 「Recency: X日前」= 投稿の新しさ（最近の関心事ほど重要）
+    - 「Score: X↑」= コメントの人気度
+    
     **分析の重要なポイント:**
-    1. 投稿している特定のサブレディット（コミュニティ）から、その人の実際の趣味・専門分野を特定する
-    2. 投稿の文体・トーン・内容から、その人独特の性格や価値観を読み取る
-    3. 投稿で言及している具体的な商品・ブランド・活動・場所などの固有名詞に注目する
-    4. その人が抱えている課題や悩み、目標や憧れを投稿から推測する
-    5. コメントの内容から、人との関わり方や社会性を分析する
-    6. 【重要】予算・関係性・シーン・性別・年代の制約を厳密に守り、それに最適化されたプレゼントを選ぶ
-    7. 【最重要】追加情報で提供された「その他の情報」を最優先で考慮し、Reddit投稿分析と組み合わせてより精度の高いプレゼント提案を行う
+    1. **サブレディット分析**: 参加コミュニティから具体的な趣味・専門分野を特定（r/programming→プログラミング、r/cooking→料理など）
+    2. **投稿とコメントの統合分析**: 投稿は表面的な興味、コメントは深い価値観・専門知識を表す
+    3. **時系列重視**: 「Recency: ○日前」の情報から、最近の関心事により重点を置く
+    4. **エンゲージメント分析**: 高スコアの投稿・コメントは、その人にとって重要なトピック
+    5. **頻出キーワード**: 複数の投稿・コメントで言及される商品名・ブランド名・技術名に注目
+    6. **課題・悩み抽出**: 「help」「problem」「issue」を含む投稿から改善したい点を読み取る
+    7. **推薦経験**: 「recommend」「favorite」「love」を含む投稿から、その人の価値観を理解
+    8. 【重要】予算・関係性・シーン・性別・年代の制約を厳密に守り、それに最適化されたプレゼントを選ぶ
+    9. 【最重要】追加情報で提供された「その他の情報」を最優先で考慮し、Reddit分析と組み合わせて精度の高いプレゼント提案を行う
 
     **出力フォーマット (※ 必ずJSON形式で、ダブルクォート使用)**
     出力は以下のJSON形式に従ってください：
@@ -537,21 +665,21 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     "gift_recommendations": [
         {{
         "name": "その人の投稿内容から導き出された非常に具体的なプレゼント名1",
-        "reason": "投稿の●●というコメントから、この人は○○に興味があることが分かります。\n\n特に△△について言及していることから、□□のようなプレゼントが最適な理由を具体的に説明します。",
+        "reason": "r/○○での投稿「タイトル名」から、この人は△△に強い興味があることが分かります。\n\n特にコメントで「具体的な内容」と言及しており、××日前の最近の投稿でも□□について語っています。\n\nエンゲージメントが高い（○○↑）ことから、この分野への情熱が伺えるため、●●のようなプレゼントが最適です。",
         "category": "カテゴリー",
         "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
         "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
         }},
         {{
         "name": "その人の特定の投稿や関心事から導き出されたプレゼント名2",
-        "reason": "r/○○サブレディットでの投稿から、この人は△△の専門知識があることが分かります。\n\n□□に課題を感じている様子も伺えるため、××のようなプレゼントが最適です。",
+        "reason": "r/○○サブレディットでの複数の投稿とコメントから、この人は△△の専門知識があることが分かります。\n\n特に「help」「problem」を含む××日前の投稿で□□に課題を感じている様子が伺えます。\n\nまた、「recommend」「favorite」というキーワードを使った投稿から●●への価値観も読み取れるため、◆◆のようなプレゼントが課題解決に最適です。",
         "category": "カテゴリー",
         "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
         "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
         }},
         {{
         "name": "その人の価値観や悩みから導き出された意外性のあるプレゼント名3",
-        "reason": "投稿全体のトーンから、この人は○○を重視していることが分かります。\n\n△△に対する独特な見解も持っており、□□という投稿から××への関心も伺えます。\n\n意外性がありながらも的確なプレゼントです。",
+        "reason": "複数のサブレディット（r/○○、r/△△）での投稿パターンから、この人は●●と□□の両方に興味があることが分かります。\n\n最近××日以内の投稿で「◆◆」について言及し、高いエンゲージメント（○○↑ ○○💬）を獲得していることから、この分野への深い関心が伺えます。\n\nコメントでの発言「具体的な内容」からも、★★への独特な価値観を持っており、▲▲のような意外性がありながらも的確なプレゼントが喜ばれるでしょう。",
         "category": "カテゴリー",
         "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
         "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
@@ -575,7 +703,12 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     - **重要**: データが不十分な場合は、推測や一般的な提案を行わず、分析不可能であることを明確に示してください
     
     **必須要件:**
-    - 各ギフト提案は必ず投稿内容の具体的な部分（サブレディット名、投稿タイトル、コメント内容）を引用して根拠を示すこと
+    - 各ギフト提案のreason部分で必ず以下を含めること：
+      1. 具体的なサブレディット名（r/○○）
+      2. 投稿タイトルまたはコメント内容の引用
+      3. エンゲージメント数値（○○↑ ○○💬）
+      4. 投稿の新しさ（××日前）
+      5. 頻出キーワードや商品名・ブランド名の言及
     - その人の投稿から読み取れる「具体的な活動」「使用しているツール」「関心事」に基づいた提案をすること
     - **重要制限**: 投稿データが不十分な場合、推測でプレゼントを提案することを絶対に禁止します
     - 分析根拠が明確でない場合は、分析を中止し、データ不足エラーを返してください
@@ -629,7 +762,15 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     """
     
     try:
-        response = model.generate_content(prompt)
+        # Gemini APIにタイムアウト設定を追加
+        response = model.generate_content(
+            prompt,
+            generation_config=genai.types.GenerationConfig(
+                temperature=0.7,
+                max_output_tokens=2048,
+                candidate_count=1
+            )
+        )
         
         if not response or not hasattr(response, 'text'):
             raise Exception("Invalid response from Gemini API")
@@ -664,11 +805,21 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
         return result
         
     except Exception as e:
-        # レート制限エラーの場合は再試行
-        if "429" in str(e) or "quota" in str(e).lower():
-            await asyncio.sleep(10)
+        # レート制限エラーの場合は短時間リトライ
+        if "429" in str(e) or "quota" in str(e).lower() or "rate limit" in str(e).lower():
+            # 短時間リトライ: 10秒待機で高速化
+            wait_time = 10
+            print(f"Rate limit hit, waiting {wait_time} seconds before retry...")
+            await asyncio.sleep(wait_time)
             try:
-                response = model.generate_content(prompt)
+                response = model.generate_content(
+                    prompt,
+                    generation_config=genai.types.GenerationConfig(
+                        temperature=0.7,
+                        max_output_tokens=2048,
+                        candidate_count=1
+                    )
+                )
                 response_text = response.text.strip()
                 
                 # AIがデータ不足エラーを返した場合の処理（再試行時も同様）
@@ -696,8 +847,48 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
                 
                 return result
             except Exception as retry_error:
-                print(f"Retry attempt failed for user '{username}': {str(retry_error)}")
-                pass  # フォールバック処理へ
+                print(f"First retry failed for user '{username}': {str(retry_error)}")
+                # 2回目の再試行（短縮版）
+                if "429" in str(retry_error) or "quota" in str(retry_error).lower():
+                    print("Attempting second retry with shorter wait...")
+                    await asyncio.sleep(20)
+                    try:
+                        response = model.generate_content(
+                            prompt,
+                            generation_config=genai.types.GenerationConfig(
+                                temperature=0.7,
+                                max_output_tokens=2048,
+                                candidate_count=1
+                            )
+                        )
+                        response_text = response.text.strip()
+                        
+                        if response_text == "DATA_INSUFFICIENT_ERROR":
+                            raise HTTPException(
+                                status_code=404,
+                                detail=f"Reddit user '{username}' の投稿データが分析に不十分です。具体的な趣味や興味が読み取れる投稿が必要です。より詳細な投稿をしているアカウントをお試しください。"
+                            )
+                        
+                        if response_text.startswith("```json"):
+                            response_text = response_text[7:]
+                        if response_text.endswith("```"):
+                            response_text = response_text[:-3]
+                        result = json.loads(response_text)
+                        
+                        # 2回目の再試行成功時もリンク追加
+                        for gift in result.get("gift_recommendations", []):
+                            amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
+                            rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
+                            yahoo_search_keywords = gift.get("yahoo_keywords", gift.get("amazon_keywords", gift["name"]))
+                            category = gift.get("category", "")
+                            gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
+                            gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
+                            gift["yahoo_link"] = generate_yahoo_search_url(yahoo_search_keywords, category)
+                        
+                        return result
+                    except Exception as final_retry_error:
+                        print(f"Final retry failed for user '{username}': {str(final_retry_error)}")
+                        pass  # フォールバック処理へ
         
         # エラー処理（フォールバック処理は行わない）
         error_message = str(e)

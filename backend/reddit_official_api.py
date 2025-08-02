@@ -76,6 +76,41 @@ class RedditOfficialAPI:
             raise Exception(f"User {username} not found")
         else:
             raise Exception(f"API request failed: {response.status_code}")
+    
+    def fetch_user_comments(self, username: str, limit: int = 50) -> List[Dict]:
+        """ユーザーのコメントを取得して深い洞察を得る"""
+        token = self.get_access_token()
+        
+        headers = {
+            'Authorization': f'Bearer {token}',
+            'User-Agent': self.user_agent
+        }
+        
+        url = f'https://oauth.reddit.com/user/{username}/comments'
+        params = {
+            'limit': limit,
+            'sort': 'new'
+        }
+        
+        response = requests.get(url, headers=headers, params=params)
+        
+        if response.status_code == 200:
+            data = response.json()
+            return data.get('data', {}).get('children', [])
+        elif response.status_code == 404:
+            raise Exception(f"User {username} not found")
+        else:
+            raise Exception(f"API request failed: {response.status_code}")
+    
+    def fetch_user_data_combined(self, username: str, post_limit: int = 25, comment_limit: int = 50) -> Dict:
+        """投稿とコメントを組み合わせて取得"""
+        posts = self.fetch_user_posts(username, post_limit)
+        comments = self.fetch_user_comments(username, comment_limit)
+        
+        return {
+            'posts': posts,
+            'comments': comments
+        }
 
 # 使用例
 async def fetch_reddit_posts_official(username: str) -> str:
