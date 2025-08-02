@@ -11,9 +11,47 @@ import asyncio
 import urllib.parse
 from datetime import datetime, timedelta
 from keyword_optimizer import KeywordOptimizer
-from reddit_official_api import RedditOfficialAPI
+
+from ratelimit import limits, sleep_and_retry
+
 
 load_dotenv()
+
+# Reddit OAuth2トークン取得
+def get_reddit_access_token():
+    global last_request_time, daily_request_count, daily_reset_time
+    
+    # 日次制限のリセットチェック
+    now = datetime.now()
+    if now >= daily_reset_time:
+        daily_request_count = 0
+        daily_reset_time = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    
+    # 日次制限チェック（Redditは1日10000リクエスト程度、安全のため8000に設定）
+    if daily_request_count >= 8000:
+        raise HTTPException(status_code=429, detail="本日のReddit API利用制限に達しました。明日再度お試しください。")
+    
+    # 分間制限チェック（1分間60リクエスト、安全のため50リクエストに設定）
+    if last_request_time:
+        time_since_last = (now - last_request_time).total_seconds()
+        min_interval = 60 / 50  # 約1.2秒間隔
+        if time_since_last < min_interval:
+            time.sleep(min_interval - time_since_last)
+    
+    url = "https://www.reddit.com/api/v1/access_token"
+    auth = (os.getenv("REDDIT_CLIENT_ID"), os.getenv("REDDIT_CLIENT_SECRET"))
+    headers = {"User-Agent": USER_AGENTS[0]}  # 最初のUser-Agentを使用
+    data = {"grant_type": "client_credentials"}
+
+    response = requests.post(url, auth=auth, headers=headers, data=data)
+    
+    if response.status_code != 200:
+        raise HTTPException(status_code=response.status_code, detail="Redditアクセストークンの取得に失敗しました")
+    
+    last_request_time = datetime.now()
+    daily_request_count += 1
+    
+    return response.json().get("access_token")
 
 # API制限管理
 last_request_time = None
@@ -84,6 +122,7 @@ def generate_rakuten_search_url(gift_name: str, category: str = "") -> str:
 
 @app.get("/")
 async def root():
+    print(f"Allowed origins: {allowed_origins}")
     return {"message": "EmotiGift API is running", "cors_origins": allowed_origins}
 
 @app.get("/health")
@@ -155,6 +194,10 @@ USER_AGENTS = [
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
 ]
 
+
+@sleep_and_retry
+@limits(calls=50, period=60)  # Redditの1分60リクエストを安全に50に設定
+
 async def fetch_reddit_posts_oauth(username: str) -> str:
     """OAuth認証を使用してReddit投稿を取得"""
     try:
@@ -188,13 +231,18 @@ async def fetch_reddit_posts_oauth(username: str) -> str:
         # OAuth失敗時はNon-OAuth方式にフォールバック
         return await fetch_reddit_posts(username)
 
+
 async def fetch_reddit_posts(username: str) -> str:
     import random
+    
+    # OAuth2アクセストークンを取得
+    access_token = get_reddit_access_token()
     
     # ランダムなUser-Agentを選択
     user_agent = random.choice(USER_AGENTS)
     
     headers = {
+        'Authorization': f'Bearer {access_token}',
         'User-Agent': user_agent,
         'Accept': 'application/json, text/html, */*',
         'Accept-Language': 'en-US,en;q=0.9,ja;q=0.8',
@@ -208,85 +256,51 @@ async def fetch_reddit_posts(username: str) -> str:
     await asyncio.sleep(random.uniform(3, 8))
     fetch_limit = int(os.getenv("REDDIT_FETCH_LIMIT", "25"))
     
-    # Reddit API代替手段の試行順序
-    urls_to_try = [
-        f"https://www.reddit.com/user/{username}/submitted.json?limit={fetch_limit}",
-        f"https://old.reddit.com/user/{username}/submitted.json?limit={fetch_limit}",
-        f"https://api.reddit.com/user/{username}/submitted?limit={fetch_limit}"
-    ]
+    # OAuth対応のReddit APIエンドポイント
+    url = f"https://oauth.reddit.com/user/{username}/submitted?limit={fetch_limit}"
     
     try:
-        # リトライ機能付きでリクエスト（指数バックオフ）
-        import time
-        response = None
-        last_error = None
+        # セッションを使用してコネクション再利用
+        session = requests.Session()
+        session.headers.update(headers)
         
-        # 複数のURLを順次試行
-        for url in urls_to_try:
-            print(f"Trying URL: {url}")
-            for attempt in range(2):  # URLごとに2回まで試行
-                try:
-                    # セッションを使用してコネクション再利用
-                    session = requests.Session()
-                    session.headers.update(headers)
-                    
-                    response = session.get(url, timeout=15, allow_redirects=True)
-                    
-                    # レート制限チェック
-                    if response.status_code == 429:
-                        wait_time = int(response.headers.get('retry-after', 60))
-                        print(f"Rate limited, waiting {wait_time} seconds")
-                        await asyncio.sleep(wait_time)
-                        continue
-                    
-                    # ステータスコードチェック
-                    if response.status_code == 404:
-                        print(f"404 for URL: {url}, trying next URL")
-                        break  # 次のURLを試行
-                    elif response.status_code == 403:
-                        print(f"403 for URL: {url}, trying next URL")
-                        break  # 次のURLを試行
-                    elif response.status_code == 503:
-                        # サービス利用不可の場合は待機してリトライ
-                        await asyncio.sleep(10 * (attempt + 1))
-                        continue
-                    
-                    response.raise_for_status()
-                    # 成功した場合、ループを抜ける
-                    break
-                except HTTPException:
-                    # HTTPExceptionは即座に再発生
-                    raise
-                except requests.exceptions.RequestException as e:
-                    last_error = e
-                    if attempt == 1:  # このURLでの最後の試行
-                        print(f"Failed all attempts for URL: {url}, error: {e}")
-                        break
-                    # 指数バックオフで待機
-                    wait_time = (2 ** attempt) + random.uniform(1, 3)
-                    await asyncio.sleep(wait_time)
-            else:
-                # 内側のループが正常に完了した場合（break されなかった場合）
-                continue
-            # 内側のループが break で抜けた場合、外側のループも継続
-            break
+        response = session.get(url, timeout=15, allow_redirects=True)
         
-        # 全てのURLで失敗した場合
-        if response is None or response.status_code != 200:
+        # レート制限チェック
+        if response.status_code == 429:
+            wait_time = int(response.headers.get('retry-after', 60))
+            print(f"Rate limited, waiting {wait_time} seconds")
+            await asyncio.sleep(wait_time)
+            response = session.get(url, timeout=15, allow_redirects=True)
+        
+        # ステータスコードチェック
+        if response.status_code == 404:
             raise HTTPException(
                 status_code=404, 
                 detail=f"Reddit user '{username}' が見つかりません。ユーザー名を確認してください。"
             )
+        elif response.status_code == 403:
+            raise HTTPException(
+                status_code=403, 
+                detail=f"Reddit user '{username}' の投稿にアクセスできません。プライベートアカウントまたは削除されたアカウントの可能性があります。"
+            )
+        elif response.status_code == 503:
+            raise HTTPException(
+                status_code=503, 
+                detail="Reddit APIに一時的にアクセスできません。しばらく時間をおいてから再度お試しください。"
+            )
         
-        # Check if response is JSON
+        response.raise_for_status()
+        
+        # JSONレスポンスのチェック
         try:
             data = response.json()
         except ValueError:
-            raise HTTPException(status_code=503, detail="Reddit APIにアクセスできません。サービスが一時的に利用できないか、自動リクエストがブロックされている可能性があります。")
+            raise HTTPException(status_code=503, detail="Reddit APIのレスポンスが無効です。サービスが一時的に利用できない可能性があります。")
         
         posts = data.get('data', {}).get('children', [])
         
-        # 投稿が0件の場合もエラーとする（ユーザーは存在するが投稿がないか、削除されたアカウント）
+        # 投稿が0件の場合
         if not posts:
             raise HTTPException(
                 status_code=404, 
@@ -342,6 +356,7 @@ async def fetch_reddit_posts(username: str) -> str:
             if used_subreddits.get(subreddit, 0) < max_from_sub:
                 selected_posts.append(post)
                 used_subreddits[subreddit] = used_subreddits.get(subreddit, 0) + 1
+        
         post_texts = []
         total_length = 0
         max_length = int(os.getenv("MAX_TEXT_LENGTH", "15000"))
@@ -355,6 +370,7 @@ async def fetch_reddit_posts(username: str) -> str:
         
         result_text = "\n".join(post_texts)
         
+
         # データ処理完了
         # 投稿内容が非常に少なすぎる場合のエラー（閾値を下げて、より多くのケースで分析実行）
         if len(post_texts) < 1 or total_length < 100:
@@ -365,15 +381,14 @@ async def fetch_reddit_posts(username: str) -> str:
             )
         
         # データが少ない場合の警告（エラーではなく分析は続行）
+
         if len(post_texts) < 3 or total_length < 500:
             print(f"Warning: Limited but analyzable post data for user {username}. Posts: {len(post_texts)}, Total length: {total_length}. Proceeding with analysis.")
         
         return result_text
         
     except requests.exceptions.RequestException as e:
-        # Reddit APIアクセスエラーの詳細な判定
         error_msg = str(e).lower()
-        
         if "404" in error_msg or "not found" in error_msg:
             raise HTTPException(
                 status_code=404, 
@@ -395,20 +410,15 @@ async def fetch_reddit_posts(username: str) -> str:
                 detail="Reddit APIに一時的にアクセスできません。しばらく時間をおいてから再度お試しください。"
             )
     except HTTPException:
-        # HTTPExceptionはそのまま再発生（404, 403, 504など）
         raise
     except Exception as e:
-        # その他の予期しないエラー
         error_msg = str(e).lower()
-        print(f"Unexpected error in fetch_reddit_posts: {e}")  # ログ出力
-        
-        # ユーザー名に関連するエラーかチェック
+        print(f"Unexpected error in fetch_reddit_posts: {e}")
         if "user" in error_msg and ("not found" in error_msg or "404" in error_msg):
             raise HTTPException(
                 status_code=404, 
                 detail=f"Reddit user '{username}' が見つかりません。ユーザー名のスペルを確認してください。"
             )
-        
         raise HTTPException(
             status_code=500, 
             detail="Reddit データの取得中に予期しないエラーが発生しました。しばらく時間をおいてから再度お試しください。"
