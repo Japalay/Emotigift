@@ -144,14 +144,26 @@ async def analyze_reddit_user(
         reddit_posts = await fetch_reddit_posts(id)
         
         if not reddit_posts:
-            raise HTTPException(status_code=404, detail="No posts found for this user")
+            # Reddit APIアクセス失敗時はエラーを返す
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{id}' の投稿データを取得できませんでした。ユーザー名を確認するか、別のアカウントをお試しください。"
+            )
         
         recommendations = await generate_gift_recommendations(reddit_posts, id, additional_info)
         
         return recommendations
         
+    except HTTPException as http_ex:
+        # HTTPExceptionはそのまま再発生（適切なエラーメッセージと共に）
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # その他のエラーの場合も適切なエラーメッセージを返す
+        print(f"Unexpected error for user {id}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="プレゼント分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
+        )
 
 async def fetch_reddit_posts(username: str) -> str:
     headers = {'User-Agent': 'EmotiGift/1.0'}
@@ -232,6 +244,13 @@ async def fetch_reddit_posts(username: str) -> str:
         result_text = "\n".join(post_texts)
         
         # データ処理完了
+        # 投稿内容が少なすぎる場合のエラー
+        if len(post_texts) < 3 or total_length < 500:
+            print(f"Warning: Limited post data for user {username}. Posts: {len(post_texts)}, Total length: {total_length}")
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{username}' の投稿データが不足しています。プレゼント提案には少なくとも3件以上の投稿が必要です。より活発に投稿しているアカウントをお試しください。"
+            )
         
         return result_text
         
@@ -461,8 +480,17 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
             except:
                 pass  # フォールバック処理へ
         
-        # フォールバック処理
-        return create_fallback_result()
+        # フォールバック処理（投稿内容と追加情報を渡す）
+        print(f"AI generation error: {str(e)}")
+        # エラーが深刻な場合は例外を再発生
+        if "API key" in str(e) or "authentication" in str(e).lower():
+            raise HTTPException(status_code=500, detail="AIサービスの設定エラーです。管理者にお問い合わせください。")
+        
+        # それ以外の場合もエラーを返す
+        raise HTTPException(
+            status_code=500, 
+            detail="プレゼント提案の生成中にエラーが発生しました。投稿データが不足しているか、分析に必要な情報が見つかりませんでした。"
+        )
 
 if __name__ == "__main__":
     import uvicorn
