@@ -11,6 +11,7 @@ import asyncio
 import urllib.parse
 from datetime import datetime, timedelta
 from keyword_optimizer import KeywordOptimizer
+from reddit_official_api import RedditOfficialAPI
 
 load_dotenv()
 
@@ -113,7 +114,15 @@ async def analyze_reddit_user(
     }
     
     try:
-        reddit_posts = await fetch_reddit_posts(reddit_id)
+        # 環境変数でOAuth使用を確認
+        use_oauth = os.getenv("REDDIT_CLIENT_ID") and os.getenv("REDDIT_CLIENT_SECRET")
+        
+        if use_oauth:
+            print(f"Attempting OAuth authentication for user {reddit_id}")
+            reddit_posts = await fetch_reddit_posts_oauth(reddit_id)
+        else:
+            print(f"Using non-OAuth method for user {reddit_id}")
+            reddit_posts = await fetch_reddit_posts(reddit_id)
         
         if not reddit_posts:
             # Reddit APIアクセス失敗時はエラーを返す
@@ -145,6 +154,39 @@ USER_AGENTS = [
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36'
 ]
+
+async def fetch_reddit_posts_oauth(username: str) -> str:
+    """OAuth認証を使用してReddit投稿を取得"""
+    try:
+        reddit_api = RedditOfficialAPI()
+        posts = reddit_api.fetch_user_posts(username)
+        
+        if not posts:
+            raise HTTPException(
+                status_code=404, 
+                detail=f"Reddit user '{username}' の投稿が見つかりません。"
+            )
+        
+        # 既存の形式に変換
+        post_texts = []
+        for post in posts:
+            post_data = post.get('data', {})
+            title = post_data.get('title', '')
+            selftext = post_data.get('selftext', '')
+            subreddit = post_data.get('subreddit', '')
+            score = post_data.get('score', 0)
+            num_comments = post_data.get('num_comments', 0)
+            
+            if title:
+                post_text = f"Subreddit: r/{subreddit}\nTitle: {title}\nContent: {selftext}\nEngagement: {score}↑ {num_comments}💬\n---"
+                post_texts.append(post_text)
+        
+        return "\n".join(post_texts)
+        
+    except Exception as e:
+        print(f"OAuth API error: {str(e)}")
+        # OAuth失敗時はNon-OAuth方式にフォールバック
+        return await fetch_reddit_posts(username)
 
 async def fetch_reddit_posts(username: str) -> str:
     import random

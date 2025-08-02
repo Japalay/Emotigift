@@ -7,12 +7,15 @@ import requests
 import base64
 import time
 from typing import Dict, List
+from dotenv import load_dotenv
+
+load_dotenv()
 
 class RedditOfficialAPI:
     def __init__(self):
         self.client_id = os.getenv("REDDIT_CLIENT_ID")
         self.client_secret = os.getenv("REDDIT_CLIENT_SECRET")
-        self.user_agent = "EmotiGift/1.0 by YourUsername"
+        self.user_agent = os.getenv("REDDIT_USER_AGENT", "EmotiGift/1.0 by Live_Tone4502")
         self.access_token = None
         self.token_expires = 0
         
