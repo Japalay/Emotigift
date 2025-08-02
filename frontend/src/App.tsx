@@ -3,14 +3,17 @@ import axios from 'axios';
 import { HeartProgress } from './HeartProgress';
 import { UserForm } from './components/UserForm';
 import { ResultDisplay } from './components/ResultDisplay';
-import { AnalysisResult, APIError } from './types';
+import { AnalysisResult } from './types';
 
 export default function App() {
   // State management
   const [analysisType, setAnalysisType] = useState<'reddit' | 'line' | 'whatsapp'>('reddit');
   const [redditId, setRedditId] = useState('');
   const [lineChatContent, setLineChatContent] = useState('');
+  const [lineChatFileName, setLineChatFileName] = useState('');
   const [whatsappChatContent, setWhatsappChatContent] = useState('');
+  const [whatsappChatFileName, setWhatsappChatFileName] = useState('');
+  const [targetPersonOptions, setTargetPersonOptions] = useState<{platform: 'line' | 'whatsapp', options: string[]} | null>(null);
   const [budgetRange, setBudgetRange] = useState('');
   const [minBudget, setMinBudget] = useState('1000');
   const [maxBudget, setMaxBudget] = useState('30000');
@@ -249,6 +252,12 @@ export default function App() {
         setError(`⏱️ ${detail}\n\n対処法：\n• ネットワーク接続を確認してください\n• 少し時間をおいてから再試行してください`);
       } else if (status === 503) {
         setError(`🔧 ${detail}\n\n対処法：\n• サービス側の一時的な問題です\n• 数分後に再度お試しください`);
+      } else if (detail && detail.startsWith('TARGET_SELECTION_REQUIRED:')) {
+        // ターゲット選択が必要な場合
+        const options = detail.replace('TARGET_SELECTION_REQUIRED:', '').split('|');
+        const platform = analysisType === 'line' ? 'line' : 'whatsapp';
+        setTargetPersonOptions({ platform, options });
+        setError('');
       } else {
         setError(detail || 'エラーが発生しました。しばらく時間をおいてから再度お試しください。');
       }
@@ -292,8 +301,12 @@ export default function App() {
             setRedditId={setRedditId}
             lineChatContent={lineChatContent}
             setLineChatContent={setLineChatContent}
+            lineChatFileName={lineChatFileName}
+            setLineChatFileName={setLineChatFileName}
             whatsappChatContent={whatsappChatContent}
             setWhatsappChatContent={setWhatsappChatContent}
+            whatsappChatFileName={whatsappChatFileName}
+            setWhatsappChatFileName={setWhatsappChatFileName}
             budgetRange={budgetRange}
             setBudgetRange={setBudgetRange}
             minBudget={minBudget}
@@ -314,6 +327,7 @@ export default function App() {
             loading={loading}
             onSubmit={handleSubmit}
             getButtonDisabledReason={getButtonDisabledReason}
+            targetPersonOptions={targetPersonOptions}
           />
 
           {loading && (
@@ -323,6 +337,51 @@ export default function App() {
                 currentStep={currentStep}
                 isLoading={loading}
               />
+            </div>
+          )}
+
+          {targetPersonOptions && (
+            <div className="mt-8 bg-rose-50 border-2 border-rose-200 rounded-2xl p-6">
+              <h3 className="text-lg font-semibold text-rose-800 mb-4">
+                🎯 分析対象者を選択してください
+              </h3>
+              <p className="text-rose-700 mb-4">
+                チャットに2人の参加者が見つかりました。プレゼントを贈りたい相手を選択してください：
+              </p>
+              <div className="flex flex-col gap-3">
+                {targetPersonOptions.options.map((person, index) => (
+                  <button
+                    key={index}
+                    className="px-6 py-3 bg-white text-rose-700 border-2 border-rose-300 rounded-xl hover:bg-rose-100 hover:border-rose-400 transition-colors font-medium text-left"
+                    onClick={() => {
+                      // 選択された人物を分析対象としてチャット内容を更新
+                      const currentContent = targetPersonOptions.platform === 'line' ? lineChatContent : whatsappChatContent;
+                      const updatedContent = currentContent.replace(/^分析対象: .+$/m, `分析対象: ${person}`);
+                      
+                      if (targetPersonOptions.platform === 'line') {
+                        setLineChatContent(updatedContent);
+                      } else {
+                        setWhatsappChatContent(updatedContent);
+                      }
+                      
+                      setTargetPersonOptions(null);
+                      // 選択後に再度分析を実行
+                      setTimeout(() => {
+                        handleSubmit(new Event('submit') as any);
+                      }, 100);
+                    }}
+                  >
+                    <span className="text-xl mr-2">👤</span>
+                    {person}
+                  </button>
+                ))}
+              </div>
+              <button
+                className="mt-4 px-4 py-2 text-sm text-rose-600 hover:text-rose-800 underline"
+                onClick={() => setTargetPersonOptions(null)}
+              >
+                キャンセル
+              </button>
             </div>
           )}
 

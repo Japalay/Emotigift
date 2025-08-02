@@ -224,20 +224,18 @@ def parse_line_chat(chat_content: str) -> tuple[str, str]:
     
     # 分析対象者の決定
     if not target_person:
-        # ファイル名から特定できない場合、チャット内容から推測
-        if len(speakers) >= 2:
-            # 話者の発言数をカウント
-            speaker_count = {}
-            for msg in parsed_messages:
-                for speaker in speakers:
-                    if msg.startswith(f"{speaker}:"):
-                        speaker_count[speaker] = speaker_count.get(speaker, 0) + 1
-            
-            # 発言数が多い方を分析対象者とする（通常はギフトを贈る相手）
-            if speaker_count:
-                target_person = max(speaker_count, key=speaker_count.get)
+        # グループトークの検出（3人以上の参加者）
+        if len(speakers) > 2:
+            raise ValueError("グループトークは対応していません。一対一の個人トークのみアップロードしてください。")
         
-        if not target_person:
+        # 2人の個人トークの場合、ユーザーに選択してもらう
+        if len(speakers) == 2:
+            speakers_list = list(speakers)
+            # フロントエンドで選択UIを提供するため、選択肢を返す
+            raise ValueError(f"TARGET_SELECTION_REQUIRED:{speakers_list[0]}|{speakers_list[1]}")
+        elif len(speakers) == 1:
+            target_person = list(speakers)[0]
+        else:
             raise ValueError("分析対象者を特定できませんでした。ファイル名が適切か確認してください。")
     
     # 分析対象者のメッセージのみを抽出
@@ -284,11 +282,12 @@ def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
         # WhatsAppの形式を解析
         # PC形式: "[21/07/2025, 2:39:34 PM] ○○（名前）: ‎Messages and calls are..."
         # スマホ形式: "21/07/2025, 14:39 - ○○（名前）: メッセージ内容"
+        # ※一対一のプライベートチャットのみ対応（グループチャットは除外）
         
-        # 時刻パターンを検出（特殊なスペース文字も考慮）
+        # 時刻パターンを検出（2人のプライベートチャットのみ対応）
         time_patterns = [
-            r'^\[[\d/,:\s\u202f\u00a0APM]+\]\s*(.+?):\s*(.+)$',  # PC形式 [日時] 名前: メッセージ
-            r'^[\d/,:\s\u202f\u00a0-]+\s*-\s*(.+?):\s*(.+)$',   # スマホ形式 日時 - 名前: メッセージ
+            r'^\[[\d/,:\s\u202f\u00a0APM]+\]\s*([^~]+?):\s*(.+)$',  # PC形式 [日時] 名前: メッセージ（~は除外）
+            r'^[\d/,:\s\u202f\u00a0-]+\s*-\s*([^~]+?):\s*(.+)$',   # スマホ形式 日時 - 名前: メッセージ（~は除外）
         ]
         
         message_found = False
@@ -298,10 +297,13 @@ def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
                 sender = match.group(1).strip()
                 content = match.group(2).strip()
                 
-                # システムメッセージや暗号化メッセージは除外
-                if 'end-to-end encrypted' in content or content.startswith('\u200e'):
-                    continue
-                if content.lower().startswith('<media omitted>'):
+                # システムメッセージや不要なメッセージは除外
+                if ('end-to-end encrypted' in content.lower() or 
+                    content.startswith('\u200e') or
+                    content.lower().startswith('<media omitted>') or
+                    content.lower().startswith('messages and calls are end-to-end encrypted') or
+                    'this message was deleted' in content.lower() or
+                    content.strip() == ''):
                     continue
                     
                 speakers.add(sender)
@@ -322,21 +324,18 @@ def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
     
     # 分析対象者の決定
     if not target_person:
-        # ファイル名から特定できない場合、チャット内容から推測
-        if len(speakers) >= 2:
-            # 話者の発言数をカウント
-            speaker_count = {}
-            for msg in parsed_messages:
-                for speaker in speakers:
-                    if msg.startswith(f"{speaker}:"):
-                        speaker_count[speaker] = speaker_count.get(speaker, 0) + 1
-            
-            # 発言数が少ない方を分析対象者とする（通常はギフトを贈る相手）
-            # 理由：自分がプレゼントを贈る側なので、相手の方が発言が少ない傾向がある
-            if speaker_count:
-                target_person = min(speaker_count, key=speaker_count.get)
+        # グループチャットの検出（3人以上の参加者）
+        if len(speakers) > 2:
+            raise ValueError("グループチャットは対応していません。一対一のプライベートチャットのみアップロードしてください。")
         
-        if not target_person:
+        # 2人のプライベートチャットの場合、ユーザーに選択してもらう
+        if len(speakers) == 2:
+            speakers_list = list(speakers)
+            # フロントエンドで選択UIを提供するため、選択肢を返す
+            raise ValueError(f"TARGET_SELECTION_REQUIRED:{speakers_list[0]}|{speakers_list[1]}")
+        elif len(speakers) == 1:
+            target_person = list(speakers)[0]
+        else:
             raise ValueError("分析対象者を特定できませんでした。ファイル名が適切か確認してください。")
     
     # 分析対象者のメッセージのみを抽出
@@ -399,6 +398,18 @@ async def analyze_line_chat(request: LineChatAnalysisRequest):
     except HTTPException:
         # HTTPExceptionはそのまま再発生
         raise
+    except ValueError as e:
+        # ファイル解析やターゲット選択に関するエラー
+        error_message = str(e)
+        if "TARGET_SELECTION_REQUIRED:" in error_message:
+            # ターゲット選択が必要な場合
+            raise HTTPException(status_code=400, detail=error_message)
+        elif "グループトーク" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 ヒント:\n• 必ず一対一の個人トークファイルをアップロードしてください\n• グループトークには対応していません")
+        elif "ファイル名" in error_message or "特定できませんでした" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 ファイル名の確認:\n• 正しい形式: 'Chat history with ○○.txt' または '[LINE]○○.txt'\n• ファイル名に相手の名前が含まれていることを確認してください")
+        else:
+            raise HTTPException(status_code=400, detail=error_message)
     except Exception as e:
         # 予期しないエラー
         print(f"Unexpected error during LINE chat analysis: {e}")
@@ -455,6 +466,18 @@ async def analyze_whatsapp_chat(request: WhatsAppChatAnalysisRequest):
     except HTTPException:
         # HTTPExceptionはそのまま再発生
         raise
+    except ValueError as e:
+        # ファイル解析やターゲット選択に関するエラー
+        error_message = str(e)
+        if "TARGET_SELECTION_REQUIRED:" in error_message:
+            # ターゲット選択が必要な場合
+            raise HTTPException(status_code=400, detail=error_message)
+        elif "グループチャット" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 ヒント:\n• 必ず一対一のプライベートチャットファイルをアップロードしてください\n• グループチャットには対応していません")
+        elif "ファイル名" in error_message or "特定できませんでした" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 ファイル名の確認:\n• 正しい形式: '_chat.txt' または 'WhatsApp Chat with ○○.txt'\n• ファイル名の形式を確認してください")
+        else:
+            raise HTTPException(status_code=400, detail=error_message)
     except Exception as e:
         # 予期しないエラー
         print(f"Unexpected error during WhatsApp chat analysis: {e}")
