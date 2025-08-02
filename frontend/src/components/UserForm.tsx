@@ -184,25 +184,20 @@ const UserFormComponent: React.FC<UserFormProps> = ({
         let targetName = '';
         
         // ファイル名から相手の名前を抽出（重複ファイル名対応）
-        console.log('ZIPファイル名:', file.name); // デバッグ用
         let match = file.name.match(/WhatsApp Chat - (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
         if (match) {
           targetName = match[1];
-          console.log('抽出されたターゲット名 (pattern 1):', targetName); // デバッグ用
         } else {
           match = file.name.match(/WhatsApp Chat with (.+?)(\s+\(\d+\)|\s+\d+)?\.zip$/i);
           if (match) {
             targetName = match[1];
-            console.log('抽出されたターゲット名 (pattern 2):', targetName); // デバッグ用
           }
         }
         
         // ZIP内のテキストファイルを検索
         for (const fileName in zipContent.files) {
-          console.log('ZIP内のファイル:', fileName); // デバッグ用
           if (fileName.endsWith('_chat.txt') || fileName.includes('WhatsApp Chat with')) {
             chatTextFile = zipContent.files[fileName];
-            console.log('見つかったチャットファイル:', fileName); // デバッグ用
             break;
           }
         }
@@ -213,9 +208,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
         }
         
         const textContent = await chatTextFile.async('text');
-        console.log('テキスト内容の最初の100文字:', textContent.substring(0, 100)); // デバッグ用
         const contentWithTarget = `分析対象: ${targetName}\n${textContent}`;
-        console.log('最終的なコンテンツの最初の100文字:', contentWithTarget.substring(0, 100)); // デバッグ用
         setWhatsappChatContent(contentWithTarget);
         
       } else if (file.name.endsWith('.txt')) {
@@ -407,12 +400,12 @@ const UserFormComponent: React.FC<UserFormProps> = ({
             WhatsAppチャット履歴をアップロード
           </label>
           <p className="text-sm text-gray-600 mb-4">
-            <strong>推奨：テキストファイル直接アップロード</strong><br />
-            ZIPを展開して _chat.txt または WhatsApp Chat with [名前].txt をアップロード<br />
+            <strong className="text-green-700">✅ 推奨：テキストファイル(.txt)を直接アップロード</strong><br />
+            <span className="text-sm">WhatsAppで「<strong>メディアを含めない</strong>」を選択してエクスポート後、ZIPを解凍してテキストファイルをアップロード</span><br />
             <br />
-            <strong>または：ZIPファイル（4MB以下）</strong><br />
-            WhatsApp Chat - [名前].zip または WhatsApp Chat with [名前].zip<br />
-            <small className="text-rose-600">※ メディア含む場合は4MBを超える可能性があります</small>
+            <strong className="text-orange-600">⚠️ ZIPファイル（非推奨・4MB以下のみ）</strong><br />
+            <span className="text-sm text-gray-500">処理エラーが発生する可能性があります。可能な限りテキストファイルをご利用ください。</span><br />
+            <small className="text-rose-600">※ AndroidやiOSでも標準でZIP解凍が可能です</small>
           </p>
           
           <div
@@ -468,7 +461,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
                   />
                 </label>
                 <p className="text-xs text-gray-500 mt-2">
-                  対応形式: .txt（推奨）, .zip（4MB以下）
+                  <span className="text-green-600 font-medium">.txt（強く推奨）</span> | <span className="text-orange-500">.zip（非推奨・4MB以下）</span>
                 </p>
               </div>
             )}
