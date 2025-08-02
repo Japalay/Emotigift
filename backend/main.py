@@ -81,6 +81,12 @@ def generate_rakuten_search_url(gift_name: str, category: str = "") -> str:
     encoded_keywords = urllib.parse.quote(optimized_keywords)
     return f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
 
+def generate_yahoo_search_url(gift_name: str, category: str = "") -> str:
+    """Yahoo!ショッピング検索URL生成"""
+    optimized_keywords = optimize_search_keywords(gift_name, category, "yahoo")
+    encoded_keywords = urllib.parse.quote(optimized_keywords)
+    return f"https://shopping.yahoo.co.jp/search?p={encoded_keywords}"
+
 
 @app.get("/")
 async def root():
@@ -552,18 +558,24 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
     - 表面的な分析や、誰にでも当てはまりそうなプレゼント提案
     - ギフトカード、体験カタログ、汎用ギフトセットなどの無難すぎる提案
     
-    **データ不足時の対応（重要！）:**
-    - 投稿数が少ない場合やデータが限られている場合でも、必ず以下を実行してください：
-      1. 利用可能な投稿から具体的な固有名詞（商品名、ブランド名、技術名、趣味の専門用語）を抽出
-      2. サブレディット名から専門分野や興味領域を特定
-      3. 投稿のトーンや文体から性格特性を推測
-      4. 少ないデータでも、その人だけの特徴を見つけ出すことに集中
-    - データが不十分でもエラーを返さず、限られた情報から最大限パーソナライズされた提案を行う
+    **データ品質要件（重要！）:**
+    - 投稿データが十分にある場合のみ分析を実行してください：
+      1. 具体的な投稿内容（タイトル、本文）が存在すること
+      2. サブレディット名から明確な興味領域が特定できること
+      3. 投稿の文体やトーンから性格特性が読み取れること
+      4. 固有名詞（商品名、ブランド名、技術名、趣味の専門用語）が含まれていること
+    - **重要**: データが不十分な場合は、推測や一般的な提案を行わず、分析不可能であることを明確に示してください
     
     **必須要件:**
     - 各ギフト提案は必ず投稿内容の具体的な部分（サブレディット名、投稿タイトル、コメント内容）を引用して根拠を示すこと
     - その人の投稿から読み取れる「具体的な活動」「使用しているツール」「関心事」に基づいた提案をすること
-    - 投稿数が限られていても、その中から最も特徴的な要素を見つけて、それを中心とした提案をすること
+    - **重要制限**: 投稿データが不十分な場合、推測でプレゼントを提案することを絶対に禁止します
+    - 分析根拠が明確でない場合は、分析を中止し、データ不足エラーを返してください
+    
+    **分析不可能な場合の対応:**
+    - 投稿内容が少なすぎる、抽象的すぎる、または一般的すぎる場合
+    - 具体的な趣味や興味が読み取れない場合
+    - 上記の場合は、JSON形式ではなく「DATA_INSUFFICIENT_ERROR」という文字列のみを返してください
     
     **検索キーワード生成の重要ルール（最重要！）**
     
@@ -616,6 +628,13 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
         
         response_text = response.text.strip()
         
+        # AIがデータ不足エラーを返した場合の処理
+        if response_text == "DATA_INSUFFICIENT_ERROR":
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{username}' の投稿データが分析に不十分です。具体的な趣味や興味が読み取れる投稿が必要です。より詳細な投稿をしているアカウントをお試しください。"
+            )
+        
         if response_text.startswith("```json"):
             response_text = response_text[7:]
         if response_text.endswith("```"):
@@ -623,14 +642,16 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
         
         result = json.loads(response_text)
         
-        # 各ギフト提案にAmazon, 楽天検索リンクを追加
+        # 各ギフト提案にAmazon, 楽天, Yahoo!検索リンクを追加
         for gift in result.get("gift_recommendations", []):
-            # AIが生成したamazon_keywordsを優先使用、なければフォールバック
+            # AIが生成したキーワードを優先使用、なければフォールバック
             amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
             rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
+            yahoo_search_keywords = gift.get("yahoo_keywords", gift.get("amazon_keywords", gift["name"]))
             category = gift.get("category", "")
             gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
             gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
+            gift["yahoo_link"] = generate_yahoo_search_url(yahoo_search_keywords, category)
         
         return result
         
@@ -641,34 +662,51 @@ async def generate_gift_recommendations(posts: str, username: str, additional_in
             try:
                 response = model.generate_content(prompt)
                 response_text = response.text.strip()
+                
+                # AIがデータ不足エラーを返した場合の処理（再試行時も同様）
+                if response_text == "DATA_INSUFFICIENT_ERROR":
+                    raise HTTPException(
+                        status_code=404,
+                        detail=f"Reddit user '{username}' の投稿データが分析に不十分です。具体的な趣味や興味が読み取れる投稿が必要です。より詳細な投稿をしているアカウントをお試しください。"
+                    )
+                
                 if response_text.startswith("```json"):
                     response_text = response_text[7:]
                 if response_text.endswith("```"):
                     response_text = response_text[:-3]
                 result = json.loads(response_text)
                 
-                # 再試行成功時もAmazon, 楽天リンクを追加
+                # 再試行成功時もAmazon, 楽天, Yahoo!リンクを追加
                 for gift in result.get("gift_recommendations", []):
                     amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
                     rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
+                    yahoo_search_keywords = gift.get("yahoo_keywords", gift.get("amazon_keywords", gift["name"]))
                     category = gift.get("category", "")
                     gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords, category)
                     gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords, category)
+                    gift["yahoo_link"] = generate_yahoo_search_url(yahoo_search_keywords, category)
                 
                 return result
             except:
                 pass  # フォールバック処理へ
         
-        # フォールバック処理（投稿内容と追加情報を渡す）
+        # エラー処理（フォールバック処理は行わない）
         print(f"AI generation error: {str(e)}")
         # エラーが深刻な場合は例外を再発生
         if "API key" in str(e) or "authentication" in str(e).lower():
             raise HTTPException(status_code=500, detail="AIサービスの設定エラーです。管理者にお問い合わせください。")
         
-        # それ以外の場合もエラーを返す
+        # データ不足エラーの可能性をチェック
+        if "insufficient" in str(e).lower() or "not enough" in str(e).lower():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{username}' の投稿データが分析に不十分です。具体的な趣味や興味が読み取れる投稿が必要です。より詳細な投稿をしているアカウントをお試しください。"
+            )
+        
+        # それ以外の場合も適切なエラーを返す
         raise HTTPException(
             status_code=500, 
-            detail="プレゼント提案の生成中にエラーが発生しました。投稿データが不足しているか、分析に必要な情報が見つかりませんでした。"
+            detail="プレゼント提案の生成中にエラーが発生しました。しばらく時間をおいてから再度お試しください。"
         )
 
 if __name__ == "__main__":
