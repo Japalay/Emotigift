@@ -308,6 +308,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
             <div className="mb-3">
               <strong className="text-blue-700">2. テキストファイルをアップロード</strong>
               <ul className="ml-4 mt-1 text-xs list-disc">
+                <li>ファイル形式が<code className="bg-gray-100 px-1 rounded">.txt</code>になっていることを確認</li>
                 <li>ファイル名例: <code className="bg-gray-100 px-1 rounded">Chat history with ○○（名前）.txt</code>, <code className="bg-gray-100 px-1 rounded">[LINE]○○（名前）.txt</code></li>
                 <li>ファイル名に相手の名前が含まれない場合、チャット内容から自動判定します</li>
               </ul>
@@ -389,14 +390,15 @@ const UserFormComponent: React.FC<UserFormProps> = ({
               <strong className="text-blue-700">2. ZIPファイルを解凍</strong>
               <ul className="ml-4 mt-1 text-xs list-disc">
                 <li>AndroidやiOSでも標準で解凍可能</li>
-                <li>解凍後、<code className="bg-gray-100 px-1 rounded">_chat.txt</code> または <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with ○○（名前）.txt</code> を確認</li>
+                <li>解凍後、ファイル形式が<code className="bg-gray-100 px-1 rounded">.txt</code>のファイルがあることを確認</li>
+                <li>ファイル名は<code className="bg-gray-100 px-1 rounded">_chat.txt</code> または <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with ○○（名前）.txt</code></li>
               </ul>
             </div>
             
             <div>
               <strong className="text-blue-700">3. テキストファイルをアップロード</strong>
               <ul className="ml-4 mt-1 text-xs list-disc">
-                <li>ファイル名例: <code className="bg-gray-100 px-1 rounded">_chat.txt</code>, <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with ○○（名前）.txt</code></li>
+                <li>ファイル形式が<code className="bg-gray-100 px-1 rounded">.txt</code>になっていることを確認</li>
                 <li>ファイル名に相手の名前が含まれない場合、チャット内容から自動判定します</li>
               </ul>
             </div>
