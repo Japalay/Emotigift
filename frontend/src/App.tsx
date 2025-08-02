@@ -452,23 +452,34 @@ export default function App() {
                   </select>
                 </div>
               </div>
+            </div>
+
+            {/* 追加情報入力セクション */}
+            <div className="mb-8">
+              <div className="flex items-center mb-4">
+                <span className="text-2xl mr-2">📝</span>
+                <h3 className="text-xl font-semibold text-gray-700">その人に関する追加情報（任意）</h3>
+              </div>
+              <p className="text-sm text-rose-700 mb-4">
+                💡 その人の趣味、最近の出来事、好きなもの、ライフスタイルなど、プレゼント選びに役立つ情報があれば自由に入力してください
+                <br />
+                <small className="text-rose-600">※ 最大500文字まで入力可能です</small>
+              </p>
               
-              {/* 追加情報入力欄 */}
-              <div className="col-span-1 md:col-span-2">
-                <label className="block text-sm font-medium text-rose-700 mb-1">
-                  その人に関する追加情報
-                </label>
-                <textarea
-                  value={additionalInfo}
-                  onChange={(e) => setAdditionalInfo(e.target.value)}
-                  className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 resize-y min-h-[100px]"
-                  placeholder="例: 最近転職した、猫を飼っている、映画好き、コーヒーにこだわりがある、アウトドアが趣味、など..."
-                  disabled={loading}
-                  maxLength={500}
-                />
-                <p className="text-xs text-rose-600 mt-1">
-                  💡 その人の趣味、最近の出来事、好きなもの、ライフスタイルなど、プレゼント選びに役立つ情報があれば自由に入力してください（最大500文字）
-                </p>
+              <textarea
+                value={additionalInfo}
+                onChange={(e) => setAdditionalInfo(e.target.value)}
+                className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 resize-y min-h-[120px]"
+                placeholder="例: 最近転職した、猫を飼っている、映画好き、コーヒーにこだわりがある、アウトドアが趣味、キャンプ用品を集めている、など..."
+                disabled={loading}
+                maxLength={500}
+              />
+              
+              {/* 文字数カウンター */}
+              <div className="flex justify-end mt-2">
+                <span className="text-xs text-rose-500">
+                  {additionalInfo.length}/500文字
+                </span>
               </div>
             </div>
 
