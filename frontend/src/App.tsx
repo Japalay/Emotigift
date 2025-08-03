@@ -353,16 +353,16 @@ export default function App() {
             <img 
               src="/emotigift-logo.jpg" 
               alt="EmotiGift Logo" 
-              className="w-20 h-20 md:w-24 md:h-24 rounded-2xl shadow-lg mr-4"
+              className="w-24 h-24 md:w-32 md:h-32 lg:w-36 lg:h-36 rounded-2xl shadow-lg mr-6"
             />
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold bg-gradient-to-r from-rose-500 to-orange-500 bg-clip-text text-transparent">
+            <h1 className="text-5xl md:text-6xl lg:text-7xl xl:text-8xl font-bold bg-gradient-to-r from-rose-500 to-orange-500 bg-clip-text text-transparent">
               EmotiGift
             </h1>
           </div>
-          <p className="text-xl md:text-2xl text-rose-800 font-medium mb-2">
+          <p className="text-2xl md:text-3xl lg:text-4xl text-rose-800 font-medium mb-4">
             AIが読み解く、心に響くプレゼント
           </p>
-          <p className="text-base md:text-lg text-rose-700">
+          <p className="text-lg md:text-xl lg:text-2xl text-rose-700">
             SNS・チャットから興味・価値観を分析し、あらゆるギフトシーンに対応したプレゼントを提案
           </p>
         </header>
