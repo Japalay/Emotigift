@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { HeartProgress } from './HeartProgress';
 import { UserForm } from './components/UserForm';
@@ -14,6 +14,7 @@ export default function App() {
   const [whatsappChatContent, setWhatsappChatContent] = useState('');
   const [whatsappChatFileName, setWhatsappChatFileName] = useState('');
   const [targetPersonOptions, setTargetPersonOptions] = useState<{platform: 'line' | 'whatsapp', options: string[]} | null>(null);
+  const [isAutoSubmitting, setIsAutoSubmitting] = useState(false);
   const [budgetRange, setBudgetRange] = useState('');
   const [minBudget, setMinBudget] = useState('1000');
   const [maxBudget, setMaxBudget] = useState('30000');
@@ -28,6 +29,13 @@ export default function App() {
   const [budgetError, setBudgetError] = useState('');
   const [progress, setProgress] = useState(0);
   const [currentStep, setCurrentStep] = useState('');
+  
+  // 分析中止用のAbortController
+  const abortControllerRef = useRef<AbortController | null>(null);
+  
+  // チャットコンテンツの最新値を同期的に追跡するためのRef
+  const lineChatContentRef = useRef('');
+  const whatsappChatContentRef = useRef('');
 
   // 予算のバリデーション
   const validateBudget = (min: string, max: string) => {
@@ -64,6 +72,32 @@ export default function App() {
     validateBudget(minBudget, maxBudget);
   }, [minBudget, maxBudget]);
 
+  // チャットコンテンツのrefを状態と同期
+  useEffect(() => {
+    lineChatContentRef.current = lineChatContent;
+  }, [lineChatContent]);
+
+  useEffect(() => {
+    whatsappChatContentRef.current = whatsappChatContent;
+  }, [whatsappChatContent]);
+
+
+  // 分析中止ハンドラー
+  const handleCancelAnalysis = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    
+    // 状態をリセット
+    setLoading(false);
+    setProgress(0);
+    setCurrentStep('');
+    setError('分析を中止しました');
+    // targetPersonOptions は中止時にリセットしない（再分析時に必要）
+    setIsAutoSubmitting(false); // 自動実行フラグもリセット
+  };
+
   // ボタンが無効な理由を取得する関数
   const getButtonDisabledReason = () => {
     if (loading) return null; // 分析中は理由を表示しない
@@ -77,6 +111,18 @@ export default function App() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    // 重複送信防止
+    if (loading) {
+      console.log('Analysis already in progress, ignoring duplicate request');
+      return;
+    }
+    
+    // 自動実行中の無限ループ防止
+    if (isAutoSubmitting) {
+      console.log('Auto-submit already in progress, ignoring duplicate request');
+      return;
+    }
     
     // バリデーション
     if (analysisType === 'reddit' && !redditId.trim()) {
@@ -98,6 +144,9 @@ export default function App() {
       return;
     }
 
+    // AbortControllerを作成
+    abortControllerRef.current = new AbortController();
+    
     setLoading(true);
     setError('');
     setResult(null);
@@ -172,7 +221,9 @@ export default function App() {
         if (occasion) params.append('occasion', occasion);
         if (additionalInfo.trim()) params.append('additional_info', additionalInfo.trim());
         
-        response = await axios.get(`${apiUrl}/analyze?${params.toString()}`);
+        response = await axios.get(`${apiUrl}/analyze?${params.toString()}`, {
+          signal: abortControllerRef.current?.signal
+        });
       } else if (analysisType === 'line') {
         // LINE分析の場合はPOSTリクエスト
         const requestData = {
@@ -186,7 +237,11 @@ export default function App() {
           additional_info: additionalInfo.trim() || null
         };
         
-        response = await axios.post(`${apiUrl}/analyze-line`, requestData);
+        console.log('LINE Request Data:', JSON.stringify(requestData, null, 2));
+        
+        response = await axios.post(`${apiUrl}/analyze-line`, requestData, {
+          signal: abortControllerRef.current?.signal
+        });
       } else {
         // WhatsApp分析の場合はPOSTリクエスト
         const requestData = {
@@ -200,7 +255,11 @@ export default function App() {
           additional_info: additionalInfo.trim() || null
         };
         
-        response = await axios.post(`${apiUrl}/analyze-whatsapp`, requestData);
+        console.log('WhatsApp Request Data:', JSON.stringify(requestData, null, 2));
+        
+        response = await axios.post(`${apiUrl}/analyze-whatsapp`, requestData, {
+          signal: abortControllerRef.current?.signal
+        });
       }
       
       // すべてのタイマーをクリア
@@ -214,16 +273,26 @@ export default function App() {
       
       setTimeout(() => {
         setResult(response.data);
+        // 分析対象行は削除しない（再分析時に必要）
       }, 300);
       
     } catch (err: any) {
       console.error('Error details:', err?.message || err);
+      console.error('Error response:', JSON.stringify(err?.response?.data, null, 2));
+      console.error('Error status:', err?.response?.status);
+      console.error('Full error object:', err);
       
       // すべてのタイマーをクリア
       clearInterval(progressInterval);
       [step1Timer, step2Timer, step3Timer, step4Timer].forEach(timer => {
         if (timer) clearTimeout(timer);
       });
+      
+      // 中止された場合の処理
+      if (err.name === 'AbortError' || err.code === 'ERR_CANCELED') {
+        // 中止の場合は何もしない（handleCancelAnalysisで処理済み）
+        return;
+      }
       
       // エラー種別に応じた詳細なメッセージ表示
       const status = err.response?.status;
@@ -253,16 +322,21 @@ export default function App() {
       } else if (status === 503) {
         setError(`🔧 ${detail}\n\n対処法：\n• サービス側の一時的な問題です\n• 数分後に再度お試しください`);
       } else if (detail && detail.startsWith('TARGET_SELECTION_REQUIRED:')) {
-        // ターゲット選択が必要な場合
-        const options = detail.replace('TARGET_SELECTION_REQUIRED:', '').split('|');
-        const platform = analysisType === 'line' ? 'line' : 'whatsapp';
-        setTargetPersonOptions({ platform, options });
-        setError('');
+        // ターゲット選択が必要な場合（重複表示を防ぐためのチェック）
+        if (!targetPersonOptions && !isAutoSubmitting) {
+          const options = detail.replace('TARGET_SELECTION_REQUIRED:', '').split('|');
+          const platform = analysisType === 'line' ? 'line' : 'whatsapp';
+          setTargetPersonOptions({ platform, options });
+          setError('');
+        }
       } else {
         setError(detail || 'エラーが発生しました。しばらく時間をおいてから再度お試しください。');
       }
     } finally {
       setLoading(false);
+      setIsAutoSubmitting(false); // 自動実行フラグもリセット
+      // AbortControllerをクリーンアップ
+      abortControllerRef.current = null;
       // 成功時はプログレスバーを保持し、エラー時のみリセット
       if (!result) {
         setProgress(0);
@@ -337,6 +411,14 @@ export default function App() {
                 currentStep={currentStep}
                 isLoading={loading}
               />
+              <div className="mt-4 text-center">
+                <button
+                  onClick={handleCancelAnalysis}
+                  className="px-4 py-2 text-sm text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors border border-rose-200 hover:border-rose-300"
+                >
+                  ⏹️ 分析を中止
+                </button>
+              </div>
             </div>
           )}
 
@@ -346,7 +428,7 @@ export default function App() {
                 🎯 分析対象者を選択してください
               </h3>
               <p className="text-rose-700 mb-4">
-                チャットに2人の参加者が見つかりました。プレゼントを贈りたい相手を選択してください：
+                チャット内容から2人の参加者が検出されました。プレゼントを贈りたい相手を選択してください：
               </p>
               <div className="flex flex-col gap-3">
                 {targetPersonOptions.options.map((person, index) => (
@@ -354,21 +436,143 @@ export default function App() {
                     key={index}
                     className="px-6 py-3 bg-white text-rose-700 border-2 border-rose-300 rounded-xl hover:bg-rose-100 hover:border-rose-400 transition-colors font-medium text-left"
                     onClick={() => {
-                      // 選択された人物を分析対象としてチャット内容を更新
-                      const currentContent = targetPersonOptions.platform === 'line' ? lineChatContent : whatsappChatContent;
-                      const updatedContent = currentContent.replace(/^分析対象: .+$/m, `分析対象: ${person}`);
+                      console.log('User selected:', person);
+                      console.log('Platform:', targetPersonOptions.platform);
                       
-                      if (targetPersonOptions.platform === 'line') {
+                      // プラットフォームを変数に保存（クロージャ問題を回避）
+                      const platform = targetPersonOptions.platform;
+                      
+                      // refから最新のコンテンツを取得（同期的）
+                      const currentContent = platform === 'line' ? lineChatContentRef.current : whatsappChatContentRef.current;
+                      console.log('Current content length from ref:', currentContent.length);
+                      
+                      // 既存の分析対象行を置き換え、無い場合は先頭に追加
+                      let updatedContent: string;
+                      if (currentContent.includes('分析対象: ')) {
+                        updatedContent = currentContent.replace(/^分析対象: .+$/m, `分析対象: ${person}`);
+                        console.log('Replaced existing target');
+                      } else {
+                        updatedContent = `分析対象: ${person}\n${currentContent}`;
+                        console.log('Added new target');
+                      }
+                      
+                      console.log('Updated content length:', updatedContent.length);
+                      console.log('Updated content preview:', updatedContent.substring(0, 100));
+                      
+                      // 状態とrefを両方更新
+                      if (platform === 'line') {
                         setLineChatContent(updatedContent);
+                        lineChatContentRef.current = updatedContent;
+                        console.log('Updated LINE content and ref');
                       } else {
                         setWhatsappChatContent(updatedContent);
+                        whatsappChatContentRef.current = updatedContent;
+                        console.log('Updated WhatsApp content and ref');
                       }
                       
                       setTargetPersonOptions(null);
-                      // 選択後に再度分析を実行
-                      setTimeout(() => {
-                        handleSubmit(new Event('submit') as any);
-                      }, 100);
+                      setIsAutoSubmitting(true);
+                      console.log('Set auto-submitting to true');
+                      
+                      // 更新されたコンテンツで直接API呼び出しを実行
+                      setTimeout(async () => {
+                        if (!loading) {
+                          console.log('Auto-submitting with updated content...');
+                          console.log('Final content length for submission:', updatedContent.length);
+                          
+                          try {
+                            setLoading(true);
+                            setError('');
+                            setResult(null);
+                            setProgress(0);
+                            setCurrentStep('');
+
+                            // AbortControllerを作成
+                            abortControllerRef.current = new AbortController();
+
+                            // プログレスバーのアニメーション
+                            let step1Timer: NodeJS.Timeout;
+                            let step2Timer: NodeJS.Timeout;
+                            let step3Timer: NodeJS.Timeout;
+                            let step4Timer: NodeJS.Timeout;
+
+                            const progressInterval = setInterval(() => {
+                              setProgress(prev => Math.min(prev + 5, 90));
+                            }, 300);
+
+                            if (platform === 'line') {
+                              setCurrentStep('💬 LINEチャット分析中...');
+                              step1Timer = setTimeout(() => {
+                                setCurrentStep('📊 会話内容分析中...');
+                              }, 1500);
+                            } else {
+                              setCurrentStep('💬 WhatsAppチャット分析中...');
+                              step1Timer = setTimeout(() => {
+                                setCurrentStep('📊 会話内容分析中...');
+                              }, 1500);
+                            }
+
+                            step2Timer = setTimeout(() => {
+                              setCurrentStep('🧠 AI分析実行中...');
+                            }, 3000);
+
+                            step3Timer = setTimeout(() => {
+                              setCurrentStep('🎁 プレゼント選定中...');
+                            }, 4500);
+
+                            step4Timer = setTimeout(() => {
+                              setCurrentStep('✨ 最終調整中...');
+                            }, 6000);
+
+                            const apiUrl = process.env.NODE_ENV === 'production' 
+                              ? process.env.REACT_APP_API_URL || 'https://emotigift-backend.onrender.com'
+                              : 'http://localhost:8000';
+
+                            const requestData = {
+                              chat_content: updatedContent, // 確実に更新されたコンテンツを使用
+                              min_budget: parseInt(minBudget) || 0,
+                              max_budget: parseInt(maxBudget) || 0,
+                              relationship: relationship || null,
+                              gender: gender || null,
+                              age: age || null,
+                              occasion: occasion || null,
+                              additional_info: additionalInfo.trim() || null
+                            };
+
+                            console.log(`${platform.toUpperCase()} Request Data with target:`, JSON.stringify({
+                              chat_content_preview: updatedContent.substring(0, 100),
+                              chat_content_length: updatedContent.length,
+                              ...requestData
+                            }, null, 2));
+
+                            const endpoint = platform === 'line' ? '/analyze-line' : '/analyze-whatsapp';
+                            const response = await axios.post(`${apiUrl}${endpoint}`, requestData, {
+                              signal: abortControllerRef.current?.signal
+                            });
+
+                            // すべてのタイマーをクリア
+                            clearInterval(progressInterval);
+                            [step1Timer, step2Timer, step3Timer, step4Timer].forEach(timer => {
+                              if (timer) clearTimeout(timer);
+                            });
+
+                            setProgress(100);
+                            setCurrentStep('✅ 分析完了！');
+
+                            setTimeout(() => {
+                              setResult(response.data);
+                            }, 300);
+
+                          } catch (error: any) {
+                            console.error('Auto-analysis error:', error);
+                            setError(error?.response?.data?.detail || '分析中にエラーが発生しました。');
+                          } finally {
+                            setLoading(false);
+                            setIsAutoSubmitting(false);
+                            abortControllerRef.current = null;
+                          }
+                        }
+                      }, 50); // 50msに短縮
                     }}
                   >
                     <span className="text-xl mr-2">👤</span>

@@ -1,4 +1,5 @@
 import React, { memo, useCallback } from 'react';
+import { ChatUpload } from './ChatUpload';
 
 interface UserFormProps {
   analysisType: 'reddit' | 'line' | 'whatsapp';
@@ -112,86 +113,11 @@ const UserFormComponent: React.FC<UserFormProps> = ({
     setBudgetRange(''); // カスタム入力時はタブ選択を解除
   };
 
-  // 統合されたファイル名から相手の名前を抽出（厳密な形式のみサポート）
-  const extractTargetName = (fileName: string, platform: 'line' | 'whatsapp'): string => {
-    if (platform === 'line') {
-      // "Chat history with Saya.txt" -> "Saya"（厳密一致）
-      const chatHistoryMatch = fileName.match(/^Chat history with (.+)\.txt$/i);
-      if (chatHistoryMatch) {
-        return chatHistoryMatch[1];
-      }
-      
-      // "[LINE]Saya.txt" -> "Saya"（厳密一致）
-      const lineMatch = fileName.match(/^\[LINE\](.+)\.txt$/i);
-      if (lineMatch) {
-        return lineMatch[1];
-      }
-    } else if (platform === 'whatsapp') {
-      // "_chat.txt"（厳密一致）
-      if (fileName === '_chat.txt') {
-        return 'EXTRACT_FROM_CONTENT';
-      }
-      
-      // "WhatsApp Chat with [名前].txt" -> "[名前]"（厳密一致）
-      const match = fileName.match(/^WhatsApp Chat with (.+)\.txt$/i);
-      if (match) {
-        return match[1];
-      }
-    }
-    
-    // その他の標準形式以外は、チャット内容から特定
-    return 'EXTRACT_FROM_CONTENT';
-  };
+  // ファイル名解析処理もChatUploadコンポーネントに移行済み
 
-  // 統合されたファイルアップロード処理
-  const handleChatFileUpload = (file: File, platform: 'line' | 'whatsapp') => {
-    const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-    
-    if (file.size > MAX_FILE_SIZE) {
-      alert(`ファイルサイズが大きすぎます (${(file.size / 1024 / 1024).toFixed(1)}MB)。50MB以下のファイルをアップロードしてください。`);
-      return;
-    }
+  // ファイルアップロード処理はChatUploadコンポーネントに移行済み
 
-    if (!file.name.endsWith('.txt')) {
-      alert('テキストファイル（.txt）のみ対応しています。');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = e.target?.result as string;
-      const targetName = extractTargetName(file.name, platform);
-      const contentWithTarget = `分析対象: ${targetName}\n${content}`;
-      
-      if (platform === 'line') {
-        setLineChatContent(contentWithTarget);
-        setLineChatFileName(file.name);
-      } else {
-        setWhatsappChatContent(contentWithTarget);
-        setWhatsappChatFileName(file.name);
-      }
-    };
-    reader.readAsText(file, 'UTF-8');
-  };
-
-  // ドラッグ&ドロップ処理
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
-
-  // 統合されたドラッグ&ドロップ処理
-  const handleDrop = (e: React.DragEvent, platform: 'line' | 'whatsapp') => {
-    e.preventDefault();
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-      const file = files[0];
-      if (file.type === 'text/plain' || file.name.endsWith('.txt')) {
-        handleChatFileUpload(file, platform);
-      } else {
-        alert('テキストファイル（.txt）のみ対応しています。');
-      }
-    }
-  };
+  // ドラッグ&ドロップ処理はChatUploadコンポーネントに移行済み
 
   // 分析タイプボタンのクラス名を生成
   const getAnalysisTypeButtonClass = useCallback((type: 'reddit' | 'line' | 'whatsapp') => {
@@ -280,239 +206,26 @@ const UserFormComponent: React.FC<UserFormProps> = ({
 
       {/* LINEファイルアップロード */}
       {analysisType === 'line' && (
-        <div className="mb-8">
-          <label className="block text-lg font-semibold text-gray-700 mb-2">
-            LINEチャット履歴をアップロード
-          </label>
-          <div className="text-sm text-gray-600 mb-4 bg-rose-50 p-4 rounded-lg">
-            <h4 className="font-semibold text-rose-800 mb-3">📝 LINEファイルの準備方法</h4>
-            
-            <div className="mb-3">
-              <strong className="text-rose-700">1. LINEからエクスポート</strong>
-              <ul className="ml-4 mt-1 text-xs list-disc">
-                <li><strong>スマホ</strong>: トーク画面 → 右上の「≡」→「その他」→「トーク履歴を送信」</li>
-                <li><strong>PC</strong>: チャットルーム → 右上の「⋯」→「トークを保存」</li>
-                <li>メール等で自分に送信</li>
-              </ul>
-            </div>
-            
-            <div className="mb-3">
-              <strong className="text-rose-700">2. テキストファイルをアップロード</strong>
-              <ul className="ml-4 mt-1 text-xs list-disc">
-                <li>ファイル形式が<code className="bg-gray-100 px-1 rounded">.txt</code>になっていることを確認</li>
-                <li>ファイル名は厳密に: <code className="bg-gray-100 px-1 rounded">Chat history with ○○.txt</code> または <code className="bg-gray-100 px-1 rounded">[LINE]○○.txt</code></li>
-                <li>ファイル名に相手の名前が含まれない場合、チャット内容から自動判定します</li>
-              </ul>
-            </div>
-            
-            <div className="bg-rose-50 border-l-4 border-rose-400 p-3 mt-3">
-              <div className="flex">
-                <div className="flex-shrink-0">
-                  <span className="text-rose-500">🚫</span>
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs text-rose-700">
-                    <strong>グループトークは対応していません:</strong> 必ず一対一の個人トークのみアップロードしてください。グループトーク（3人以上）をアップロードするとエラーが発生します。
-                  </p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="bg-rose-50 border-l-4 border-rose-400 p-3 mt-3">
-              <div className="flex">
-                <div className="flex-shrink-0">
-                  <span className="text-rose-500">⚠️</span>
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs text-rose-700">
-                    <strong>重要:</strong> ファイル名に重複番号（例: Chat history with ○○ (1).txt）が付いている場合は、必ず削除して正確な形式にリネームしてください。
-                  </p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="text-xs text-rose-600 bg-rose-50 p-2 rounded mt-3">
-              <strong>プライバシー保護:</strong> ファイルは保存されず、一時的な分析のみに使用されます
-            </div>
-          </div>
-          
-          <div
-            className="w-full border-2 border-dashed border-rose-300 rounded-xl p-8 text-center transition-colors hover:border-rose-400 hover:bg-rose-50/50"
-            onDragOver={handleDragOver}
-            onDrop={(e) => handleDrop(e, 'line')}
-          >
-            {lineChatContent ? (
-              <div className="text-rose-600">
-                <span className="text-2xl mb-2 block">✅</span>
-                <p className="font-medium">ファイルがアップロードされました</p>
-                <p className="text-sm text-gray-600 mt-1">
-                  <span className="font-medium">ファイル名:</span> {lineChatFileName}
-                </p>
-                <p className="text-sm text-gray-600 mt-1">
-                  {lineChatContent.length}文字のチャット履歴
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLineChatContent('');
-                    setLineChatFileName('');
-                  }}
-                  className="mt-2 text-sm text-rose-600 hover:text-rose-800 underline"
-                  disabled={loading}
-                >
-                  ファイルを削除
-                </button>
-              </div>
-            ) : (
-              <div>
-                <span className="text-4xl mb-4 block">📎</span>
-                <p className="text-lg font-medium text-gray-700 mb-2">
-                  ファイルをドラッグ&ドロップ
-                </p>
-                <p className="text-sm text-gray-500 mb-4">
-                  または
-                </p>
-                <label className="inline-block bg-rose-500 text-white px-6 py-2 rounded-lg cursor-pointer hover:bg-rose-600 transition-colors">
-                  ファイルを選択
-                  <input
-                    type="file"
-                    accept=".txt"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleChatFileUpload(file, 'line');
-                    }}
-                    disabled={loading}
-                  />
-                </label>
-              </div>
-            )}
-          </div>
-        </div>
+        <ChatUpload
+          platform="line"
+          chatContent={lineChatContent}
+          setChatContent={setLineChatContent}
+          fileName={lineChatFileName}
+          setFileName={setLineChatFileName}
+          loading={loading}
+        />
       )}
 
       {/* WhatsAppファイルアップロード */}
       {analysisType === 'whatsapp' && (
-        <div className="mb-8">
-          <label className="block text-lg font-semibold text-gray-700 mb-2">
-            WhatsAppチャット履歴をアップロード
-          </label>
-          <div className="text-sm text-gray-600 mb-4 bg-rose-50 p-4 rounded-lg">
-            <h4 className="font-semibold text-rose-800 mb-3">📝 WhatsAppファイルの準備方法</h4>
-            
-            <div className="mb-3">
-              <strong className="text-rose-700">1. WhatsAppからエクスポート</strong>
-              <ul className="ml-4 mt-1 text-xs list-disc">
-                <li>チャット画面 → 設定メニュー → 「チャットをエクスポート」</li>
-                <li><strong className="text-rose-700">「メディアを含めない」を必ず選択</strong></li>
-                <li>メール等で自分に送信</li>
-              </ul>
-            </div>
-            
-            <div className="mb-3">
-              <strong className="text-rose-700">2. ZIPファイルを解凍</strong>
-              <ul className="ml-4 mt-1 text-xs list-disc">
-                <li>AndroidやiOSでも標準で解凍可能</li>
-                <li>解凍後、ファイル形式が<code className="bg-gray-100 px-1 rounded">.txt</code>のファイルがあることを確認</li>
-                <li>ファイル名は厳密に: <code className="bg-gray-100 px-1 rounded">_chat.txt</code> または <code className="bg-gray-100 px-1 rounded">WhatsApp Chat with ○○.txt</code></li>
-              </ul>
-            </div>
-            
-            <div className="mb-3">
-              <strong className="text-rose-700">3. テキストファイルをアップロード</strong>
-              <ul className="ml-4 mt-1 text-xs list-disc">
-                <li>ファイル形式が<code className="bg-gray-100 px-1 rounded">.txt</code>になっていることを確認</li>
-                <li>ファイル名に相手の名前が含まれない場合、チャット内容から自動判定します</li>
-              </ul>
-            </div>
-            
-            <div className="bg-rose-50 border-l-4 border-rose-400 p-3 mt-3">
-              <div className="flex">
-                <div className="flex-shrink-0">
-                  <span className="text-rose-500">🚫</span>
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs text-rose-700">
-                    <strong>グループチャットは対応していません:</strong> 必ず一対一のプライベートチャットのみアップロードしてください。グループチャット（3人以上）をアップロードするとエラーが発生します。
-                  </p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="bg-rose-50 border-l-4 border-rose-400 p-3 mt-3">
-              <div className="flex">
-                <div className="flex-shrink-0">
-                  <span className="text-rose-500">⚠️</span>
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs text-rose-700">
-                    <strong>重要:</strong> ファイル名に重複番号（例: _chat (1).txt, WhatsApp Chat with ○○ (2).txt）が付いている場合は、必ず削除して正確な形式にリネームしてください。
-                  </p>
-                </div>
-              </div>
-            </div>
-            
-            <div className="text-xs text-rose-600 bg-rose-50 p-2 rounded mt-3">
-              <strong>プライバシー保護:</strong> ファイルは保存されず、一時的な分析のみに使用されます
-            </div>
-          </div>
-          
-          <div
-            className="w-full border-2 border-dashed border-rose-300 rounded-xl p-8 text-center transition-colors hover:border-rose-400 hover:bg-rose-50/50"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => handleDrop(e, 'whatsapp')}
-          >
-            {whatsappChatContent ? (
-              <div className="text-rose-600">
-                <span className="text-2xl mb-2 block">✅</span>
-                <p className="font-medium">ファイルがアップロードされました</p>
-                <p className="text-sm text-gray-600 mt-1">
-                  <span className="font-medium">ファイル名:</span> {whatsappChatFileName}
-                </p>
-                <p className="text-sm text-gray-600 mt-1">
-                  {whatsappChatContent.length}文字のチャット履歴
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWhatsappChatContent('');
-                    setWhatsappChatFileName('');
-                  }}
-                  className="mt-2 text-sm text-rose-600 hover:text-rose-800 underline"
-                  disabled={loading}
-                >
-                  ファイルを削除
-                </button>
-              </div>
-            ) : (
-              <div>
-                <span className="text-4xl mb-4 block">📎</span>
-                <p className="text-lg font-medium text-gray-700 mb-2">
-                  ファイルをドラッグ&ドロップ
-                </p>
-                <p className="text-sm text-gray-500 mb-4">
-                  または
-                </p>
-                <label className="inline-block bg-rose-500 text-white px-6 py-2 rounded-lg cursor-pointer hover:bg-rose-600 transition-colors">
-                  ファイルを選択
-                  <input
-                    type="file"
-                    accept=".txt"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) handleChatFileUpload(file, 'whatsapp');
-                    }}
-                    disabled={loading}
-                  />
-                </label>
-                <p className="text-xs text-gray-500 mt-2">
-                  <span className="text-green-600 font-medium">対応形式: .txt のみ</span>
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
+        <ChatUpload
+          platform="whatsapp"
+          chatContent={whatsappChatContent}
+          setChatContent={setWhatsappChatContent}
+          fileName={whatsappChatFileName}
+          setFileName={setWhatsappChatFileName}
+          loading={loading}
+        />
       )}
 
       <div className="mb-8">
@@ -681,14 +394,15 @@ const UserFormComponent: React.FC<UserFormProps> = ({
         <p className="text-sm text-rose-700 mb-4">
           💡 その人の趣味、最近の出来事、好きなもの、ライフスタイルなど、プレゼント選びに役立つ情報があれば自由に入力してください
           <br />
-          <small className="text-rose-600">※ 最大500文字まで入力可能です</small>
+          <small className="text-rose-600">※ 詳しく入力するほど精度が向上します（最大500文字）</small>
         </p>
+        
         
         <textarea
           value={additionalInfo}
           onChange={(e) => setAdditionalInfo(e.target.value)}
           className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50 resize-y min-h-[120px]"
-          placeholder="例: 最近転職した、猫を飼っている、映画好き、コーヒーにこだわりがある、アウトドアが趣味、キャンプ用品を集めている、など..."
+          placeholder="例: 12月のクリスマスプレゼント、最近転職して在宅ワークになった、猫を2匹飼っている、コーヒーにこだわりがあり手動ドリップをしている、実用的なものより癒しグッズが好み、など..."
           disabled={loading}
           maxLength={500}
         />
