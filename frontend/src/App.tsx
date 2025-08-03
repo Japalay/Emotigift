@@ -637,7 +637,7 @@ export default function App() {
               </div>
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
                 <h4 className="font-semibold mb-2 text-rose-800">Q: 提案されたギフトが合わない場合は？</h4>
-                <p className="text-sm text-rose-700">A: 追加情報（関係性、年齢、シーンなど）を詳しく入力して再分析することで、より精度の高い提案が得られます。
+                <p className="text-sm text-rose-700">A: 追加情報（関係性、年齢、シーンなど）を詳しく入力して再分析することで、より精度の高い提案が得られます。</p>
               </div>
             </div>
           </div>
