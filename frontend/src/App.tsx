@@ -360,10 +360,10 @@ export default function App() {
             </h1>
           </div>
           <p className="text-xl md:text-2xl text-rose-800 font-medium mb-2">
-            AIが読み解く、心に響く誕生日プレゼント
+            AIが読み解く、心に響くプレゼント
           </p>
           <p className="text-base md:text-lg text-rose-700">
-            SNS・チャットから興味・価値観を分析し、パーソナライズされたギフトを提案
+            SNS・チャットから興味・価値観を分析し、あらゆるギフトシーンに対応したプレゼントを提案
           </p>
         </header>
 
@@ -625,7 +625,7 @@ export default function App() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto text-left">
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
                 <h4 className="font-semibold mb-2 text-rose-800">Q: どんなアカウント・チャット履歴が分析できますか？</h4>
-                <p className="text-sm text-rose-700">A: Redditは公開設定である程度の投稿履歴があるアカウント、LINEはエクスポートしたチャット履歴が対象です。</p>
+                <p className="text-sm text-rose-700">A: Reddit（公開設定で投稿履歴があるアカウント）、LINE・WhatsApp（エクスポートしたチャット履歴ファイル）に対応しています。誕生日、クリスマス、記念日などあらゆるギフトシーンに対応できます。</p>
               </div>
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
                 <h4 className="font-semibold mb-2 text-rose-800">Q: 分析にどのくらい時間がかかりますか？</h4>
@@ -637,7 +637,7 @@ export default function App() {
               </div>
               <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-rose-100">
                 <h4 className="font-semibold mb-2 text-rose-800">Q: 提案されたギフトが合わない場合は？</h4>
-                <p className="text-sm text-rose-700">A: 追加情報（関係性、年齢など）を入力して再分析することで、より精度の高い提案が得られます。</p>
+                <p className="text-sm text-rose-700">A: 追加情報（関係性、年齢、シーンなど）を詳しく入力して再分析することで、より精度の高い提案が得られます。
               </div>
             </div>
           </div>
