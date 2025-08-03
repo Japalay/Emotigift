@@ -1,457 +1,646 @@
+"""
+EmotiGift API - メインエントリーポイント
+"""
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-import requests
-import google.generativeai as genai
+from pydantic import BaseModel
+from typing import Optional
 import os
 from dotenv import load_dotenv
-from typing import List, Dict
-import json
-import time
-import asyncio
-import urllib.parse
-from datetime import datetime, timedelta
+from datetime import datetime
+import re
+
+# サービスのインポート
+from reddit_unified import UnifiedRedditService
+from gift_service import GiftService
 
 load_dotenv()
 
-# API制限管理用のグローバル変数
-last_request_time = None
-daily_request_count = 0
-daily_reset_time = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+# Pydanticモデル
+class LineChatAnalysisRequest(BaseModel):
+    chat_content: str
+    min_budget: Optional[int] = None
+    max_budget: Optional[int] = None
+    relationship: Optional[str] = None
+    gender: Optional[str] = None
+    age: Optional[str] = None
+    occasion: Optional[str] = None
+    additional_info: Optional[str] = None
+
+class WhatsAppChatAnalysisRequest(BaseModel):
+    chat_content: str
+    min_budget: Optional[int] = None
+    max_budget: Optional[int] = None
+    relationship: Optional[str] = None
+    gender: Optional[str] = None
+    age: Optional[str] = None
+    occasion: Optional[str] = None
+    additional_info: Optional[str] = None
 
 app = FastAPI()
 
-# CORS設定 - セキュリティ向上のため具体的なオリジンを指定
+# CORS設定
 allowed_origins = [
-    "http://localhost:3000",  # 開発環境
-    "http://127.0.0.1:3000",  # 開発環境（別IP）
-    # 本番環境用のドメインを追加する場合は以下に追記
-    # "https://yourdomain.com",
-    # "https://www.yourdomain.com",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
 ]
 
-# 環境変数でCORSオリジンを上書き可能
+# 環境変数からCORS設定を追加
 env_origins = os.getenv("CORS_ORIGINS")
 if env_origins:
     allowed_origins.extend(env_origins.split(","))
+
+# 開発環境では全て許可
+if os.getenv("ENVIRONMENT") == "development":
+    allowed_origins = ["*"]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],  # 必要なメソッドのみ許可
-    allow_headers=["Content-Type", "Authorization"],  # 必要なヘッダーのみ許可
+    allow_methods=["GET", "POST", "OPTIONS", "PUT", "DELETE"],
+    allow_headers=["*"],
 )
 
-# Configure Gemini API
-api_key = os.getenv("GEMINI_API_KEY")
-if not api_key:
-    raise ValueError("GEMINI_API_KEY environment variable is not set. Please check your .env file.")
-
-genai.configure(api_key=api_key)
-
-def optimize_search_keywords(gift_name: str) -> str:
-    """
-    ギフト名を実際に購入可能なAmazon検索キーワードに最適化する
-    （最小限の調整のみ行い、AIの提案を最大限尊重）
-    """
-    # 基本的にはAIの提案をそのまま使用
-    optimized_keywords = gift_name
-    
-    # 長すぎる場合のみ調整（60文字以上）
-    if len(optimized_keywords) > 60:
-        # 重要な部分を残して短縮
-        words = optimized_keywords.split()
-        if len(words) > 7:
-            # 最初の7単語を使用
-            optimized_keywords = " ".join(words[:7])
-    
-    # 明らかに検索に不適切な記号のみ除去
-    optimized_keywords = optimized_keywords.replace("\"", "")
-    optimized_keywords = optimized_keywords.replace("'", "")
-    
-    return optimized_keywords.strip()
-
-def generate_amazon_search_url(gift_name: str) -> str:
-    """
-    ギフト名からAmazon検索URLを生成する（最適化されたキーワードを使用）
-    """
-    # キーワードを最適化
-    optimized_keywords = optimize_search_keywords(gift_name)
-    
-    # URLエンコードしてAmazon検索URLを作成
-    encoded_keywords = urllib.parse.quote(optimized_keywords)
-    amazon_url = f"https://www.amazon.co.jp/s?k={encoded_keywords}&__mk_ja_JP=%E3%82%AB%E3%82%BF%E3%82%AB%E3%83%8A&ref=nb_sb_noss"
-    
-    print(f"🔍 Amazon search optimization: '{gift_name}' → '{optimized_keywords}'")
-    return amazon_url
-
-def generate_rakuten_search_url(gift_name: str) -> str:
-    """
-    ギフト名から楽天検索URLを生成する（最適化されたキーワードを使用）
-    """
-    optimized_keywords = optimize_search_keywords(gift_name)
-    encoded_keywords = urllib.parse.quote(optimized_keywords)
-    rakuten_url = f"https://search.rakuten.co.jp/search/mall/{encoded_keywords}/"
-    print(f"🔍 Rakuten search optimization: '{gift_name}' → '{optimized_keywords}'")
-    return rakuten_url
-
-def create_fallback_result() -> Dict:
-    """
-    AI生成エラー時のフォールバック結果を作成する
-    """
-    fallback_result = {
-        "user_profile": {
-            "interests": ["詳細な分析が必要", "投稿内容の確認が必要", "趣味の特定が必要"],
-            "personality_traits": ["分析中", "データ不足", "追加情報が必要"],
-            "values": ["価値観の分析中", "詳細確認が必要"]
-        },
-        "gift_recommendations": [
-            {
-                "name": "マルチカテゴリギフトカード",
-                "reason": "様々な趣味・興味に対応できる汎用性の高いギフトカードで、受け取った方が自由に選べます",
-                "category": "ギフトカード",
-                "amazon_keywords": "Amazonギフトカード"
-            },
-            {
-                "name": "体験ギフトカタログ", 
-                "reason": "多様な体験から選べるカタログギフトで、新しい趣味や興味を見つけるきっかけになります",
-                "category": "体験・カタログギフト",
-                "amazon_keywords": "体験ギフト カタログ"
-            },
-            {
-                "name": "セレクトギフトボックス",
-                "reason": "幅広いジャンルから厳選されたアイテムの詰め合わせで、様々な好みに対応できます",
-                "category": "ギフトセット",
-                "amazon_keywords": "ギフトボックス セット"
-            }
-        ]
-    }
-    
-    # Amazon, 楽天リンクを追加
-    for gift in fallback_result["gift_recommendations"]:
-        amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
-        rakuten_search_keywords = gift.get("amazon_keywords", gift["name"])
-        gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
-        gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
-
-    return fallback_result
+# サービスのインスタンス化
+reddit_service = UnifiedRedditService()
+gift_service = GiftService()
 
 @app.get("/")
 async def root():
-    return {"message": "EmotiGift API is running"}
+    """ルートエンドポイント"""
+    return {"message": "EmotiGift API is running", "cors_origins": allowed_origins}
+
+@app.get("/health")
+async def health_check():
+    """ヘルスチェックエンドポイント"""
+    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
 
 @app.get("/analyze")
-async def analyze_reddit_user(id: str):
-    if not id:
-        raise HTTPException(status_code=400, detail="Reddit ID is required")
+async def analyze_reddit_user(
+    reddit_id: str,
+    min_budget: int = None,
+    max_budget: int = None,
+    relationship: str = None,
+    gender: str = None,
+    age: str = None,
+    occasion: str = None,
+    additional_info: str = None
+):
+    """
+    Redditユーザーを分析してギフト推薦を生成
+    
+    Args:
+        reddit_id: RedditユーザーID
+        min_budget: 最小予算（円）
+        max_budget: 最大予算（円）
+        relationship: 関係性（恋人・パートナー、親友、友人、家族、同僚・仕事仲間）
+        gender: 性別（男性、女性、その他）
+        age: 年代（10代、20代、30代、40代、50代以上）
+        occasion: シーン（誕生日、クリスマス、記念日、お祝い、感謝・お礼）
+        additional_info: その他の追加情報（自由記述）
+    
+    Returns:
+        ユーザープロフィール分析とギフト推薦
+    """
+    if not reddit_id:
+        raise HTTPException(status_code=400, detail="Reddit IDが必要です")
+    
+    # 追加情報を辞書にまとめる
+    additional_info_dict = {
+        "min_budget": min_budget,
+        "max_budget": max_budget,
+        "relationship": relationship,
+        "gender": gender,
+        "age": age,
+        "occasion": occasion,
+        "additional_info": additional_info
+    }
     
     try:
-        reddit_posts = await fetch_reddit_posts(id)
+        # 1. Reddit投稿を取得
+        reddit_posts = await reddit_service.fetch_user_data(reddit_id)
         
         if not reddit_posts:
-            raise HTTPException(status_code=404, detail="No posts found for this user")
+            raise HTTPException(
+                status_code=404,
+                detail=f"Reddit user '{reddit_id}' の投稿データを取得できませんでした。ユーザー名を確認するか、別のアカウントをお試しください。"
+            )
         
-        recommendations = await generate_gift_recommendations(reddit_posts, id)
+        # 2. ギフト推薦を生成
+        recommendations = await gift_service.generate_recommendations(
+            reddit_posts, reddit_id, additional_info_dict
+        )
         
         return recommendations
         
+    except HTTPException:
+        # HTTPExceptionはそのまま再発生
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        # 予期しないエラー
+        print(f"Unexpected error for user {reddit_id}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="プレゼント分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
+        )
 
-async def fetch_reddit_posts(username: str) -> str:
-    headers = {'User-Agent': 'EmotiGift/1.0'}
-    # 環境変数で制御可能なReddit取得件数
-    fetch_limit = int(os.getenv("REDDIT_FETCH_LIMIT", "150"))
-    url = f"https://www.reddit.com/user/{username}/submitted.json?limit={fetch_limit}"
-    
-    try:
-        response = requests.get(url, headers=headers)
-        response.raise_for_status()
-        
-        # Check if response is JSON
-        try:
-            data = response.json()
-        except ValueError:
-            # If we can't parse JSON, Reddit likely returned HTML
-            print(f"⚠️ Reddit returned HTML instead of JSON. Response content type: {response.headers.get('content-type', 'unknown')}")
-            print(f"Response status: {response.status_code}")
-            print(f"Response length: {len(response.text)}")
-            raise HTTPException(status_code=503, detail="Reddit API is not accessible. The service may be temporarily unavailable or blocking automated requests.")
-        
-        posts = data.get('data', {}).get('children', [])
-        
-        # 投稿を品質でソートし、上位のみを選択
-        quality_posts = []
-        for post in posts:
-            post_data = post.get('data', {})
-            title = post_data.get('title', '')
-            selftext = post_data.get('selftext', '')
-            subreddit = post_data.get('subreddit', '')
-            score = post_data.get('score', 0)
-            num_comments = post_data.get('num_comments', 0)
-            
-            # より精密な品質スコア計算
-            text_quality = min(len(selftext) / 20, 50)  # テキスト長ボーナス（最大50点）
-            engagement_score = min(score * 2, 100)       # エンゲージメント（最大100点）
-            discussion_score = min(num_comments * 3, 75) # 議論活発度（最大75点）
-            
-            quality_score = engagement_score + discussion_score + text_quality
-            
-            # 最低品質基準をクリアした投稿のみ
-            if title and (selftext or score > 0) and quality_score > 0:
-                quality_posts.append({
-                    'text': f"Subreddit: r/{subreddit}\nTitle: {title}\nContent: {selftext}\nEngagement: {score}↑ {num_comments}💬\n---",
-                    'quality': quality_score,
-                    'length': len(title) + len(selftext),
-                    'subreddit': subreddit
-                })
-        
-        # 品質順でソートし、多様性も考慮して選択
-        quality_posts.sort(key=lambda x: x['quality'], reverse=True)
-        max_posts = int(os.getenv("MAX_REDDIT_POSTS", "50"))
-        
-        # 個人の特徴を最大限反映させる選択
-        selected_posts = []
-        used_subreddits = {}
-        
-        # 最も頻繁に投稿しているサブレディットを特定
-        subreddit_counts = {}
-        for post in quality_posts:
-            sub = post.get('subreddit', 'unknown')
-            subreddit_counts[sub] = subreddit_counts.get(sub, 0) + 1
-        
-        # 頻度順にソート
-        top_subreddits = sorted(subreddit_counts.items(), key=lambda x: x[1], reverse=True)
-        
-        # メインのサブレディット（上位3つ）からは多めに取得を許可
-        main_subreddits = [sub[0] for sub in top_subreddits[:3]] if top_subreddits else []
-        
-        for post in quality_posts:
-            if len(selected_posts) >= max_posts:
-                break
-                
-            subreddit = post.get('subreddit', 'unknown')
-            
-            # メインのサブレディットからは最大10件、その他は最大2件
-            if subreddit in main_subreddits:
-                max_from_sub = 10
-            else:
-                max_from_sub = 2
-                
-            if used_subreddits.get(subreddit, 0) < max_from_sub:
-                selected_posts.append(post)
-                used_subreddits[subreddit] = used_subreddits.get(subreddit, 0) + 1
-        
-        # テキスト長を制限しながら投稿をまとめる
-        post_texts = []
-        total_length = 0
-        max_length = int(os.getenv("MAX_TEXT_LENGTH", "15000"))
-        
-        for post in selected_posts:
-            if total_length + post['length'] <= max_length:
-                post_texts.append(post['text'])
-                total_length += post['length']
-            else:
-                break
-        
-        result_text = "\n".join(post_texts)
-        
-        # 詳細なログ出力
-        unique_subreddits = len(set(post.get('subreddit', 'unknown') for post in selected_posts))
-        avg_quality = sum(post['quality'] for post in selected_posts) / len(selected_posts) if selected_posts else 0
-        
-        print(f"📊 Data Processing Summary:")
-        print(f"   • Total fetched: {len(posts)} posts")
-        print(f"   • Quality filtered: {len(quality_posts)} posts")
-        print(f"   • Finally selected: {len(selected_posts)} posts")
-        print(f"   • Unique subreddits: {unique_subreddits}")
-        print(f"   • Average quality score: {avg_quality:.1f}")
-        print(f"   • Final text length: {len(result_text):,} characters")
-        
-        return result_text
-        
-    except requests.exceptions.RequestException as e:
-        print(f"❌ Request error: {str(e)}")
-        raise HTTPException(status_code=503, detail="Reddit service is currently unavailable. Please try again later.")
-    except Exception as e:
-        print(f"❌ Unexpected error: {str(e)}")
-        raise HTTPException(status_code=500, detail="An unexpected error occurred while fetching Reddit data.")
-
-async def generate_gift_recommendations(posts: str, username: str) -> Dict:
-    global last_request_time, daily_request_count, daily_reset_time
-    
-    # 日次制限のリセットチェック
-    now = datetime.now()
-    if now >= daily_reset_time:
-        daily_request_count = 0
-        daily_reset_time = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-        print("🔄 Daily API limit reset")
-    
-    # 日次制限チェック（1日1500リクエスト制限、安全のため1200に設定）
-    if daily_request_count >= 1200:
-        raise HTTPException(status_code=429, detail="Daily API limit reached. Please try again tomorrow.")
-    
-    # 分間制限チェック（1分間15リクエスト制限、安全のため13リクエストに設定）
-    if last_request_time:
-        time_since_last = (now - last_request_time).total_seconds()
-        min_interval = 60 / 13  # 約4.6秒間隔で安全確保
-        if time_since_last < min_interval:
-            wait_time = min_interval - time_since_last
-            print(f"⏱️ Rate limit protection: waiting {wait_time:.1f} seconds")
-            await asyncio.sleep(wait_time)
-    
-    model = genai.GenerativeModel('gemini-1.5-flash')
-    
-    # レート制限対策: リクエスト間隔を制御（バランス重視：速度と安全性の最適化）
-    rate_limit_delay = float(os.getenv("GEMINI_RATE_LIMIT_DELAY", "3"))
-    await asyncio.sleep(rate_limit_delay)
-    
-    # リクエスト時刻を記録
-    last_request_time = datetime.now()
-    daily_request_count += 1
-    
-    print(f"🔢 API Request #{daily_request_count} (Daily limit: 1200)")
-    
-    prompt = f"""
-    あなたは優秀なプレゼント選びの専門家です。以下のRedditユーザー「{username}」の投稿内容を詳細に分析し、
-    その人だけの個性と特徴を深く理解した上で、本当に驚いてもらえる誕生日プレゼントを3つ提案してください。
-    
-    Reddit投稿データ:
-    {posts}
-    
-    **分析の重要なポイント:**
-    1. 投稿している特定のサブレディット（コミュニティ）から、その人の実際の趣味・専門分野を特定する
-    2. 投稿の文体・トーン・内容から、その人独特の性格や価値観を読み取る
-    3. 投稿で言及している具体的な商品・ブランド・活動・場所などの固有名詞に注目する
-    4. その人が抱えている課題や悩み、目標や憧れを投稿から推測する
-    5. コメントの内容から、人との関わり方や社会性を分析する
-
-    **出力フォーマット (※ 必ずJSON形式で、ダブルクォート使用)**
-    出力は以下のJSON形式に従ってください：
-    - 出力はJSONオブジェクト本体のみです。
-    - 前置き・後置きのテキスト、コメント、Markdown記法（例：```json）は絶対に使わないでください。
-    - JSON内の文字列はすべてダブルクォート（"）で囲ってください。
-    - null や undefined は使わないでください。データがない場合は空文字 "" または空配列 [] を使用してください。
-    - 理由の中で他人のコメント等を引用する際は、"（ダブルクォート）ではなく、日本語の「」を使用してください（エスケープミスを避けるため）。
-    - UTF-8で正確に文字を出力してください。
-    
-    以下のJSON形式で回答してください：
-    {{
-    "user_profile": {{
-        "interests": ["この人特有の具体的な興味1", "投稿から読み取れる専門分野2", "個人的な趣味・嗜好3"],
-        "personality_traits": ["投稿の文体から読み取れる性格1", "コメントから見える人柄2", "特徴的な思考パターン3"],
-        "values": ["投稿から見える価値観1", "大切にしていること2"]
-    }},
-    "gift_recommendations": [
-        {{
-        "name": "その人の投稿内容から導き出された非常に具体的なプレゼント名1",
-        "reason": "投稿の●●というコメントから、この人は○○に興味があることが分かる。特に△△について言及していることから、□□のようなプレゼントが喜ばれる理由を具体的に説明",
-        "category": "カテゴリー",
-        "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
-        "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
-        }},
-        {{
-        "name": "その人の特定の投稿や関心事から導き出されたプレゼント名2",
-        "reason": "r/○○サブレディットでの投稿から、この人は△△の専門知識があり、□□に課題を感じていることが読み取れる。そのため××のようなプレゼントが最適な理由",
-        "category": "カテゴリー",
-        "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
-        "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
-        }},
-        {{
-        "name": "その人の価値観や悩みから導き出された意外性のあるプレゼント名3",
-        "reason": "投稿全体のトーンから、この人は○○を重視し、△△に対する独特な見解を持っている。□□という投稿から××への関心も伺えるため、意外だが的確なプレゼント",
-        "category": "カテゴリー",
-        "amazon_keywords": "実際に購入可能な具体的検索キーワード(Amazon用)",
-        "rakuten_keywords": "実際に購入可能な具体的検索キーワード(楽天用。Amazonにしかない商品名の場合は楽天で検索しやすい代替キーワードを記載してください)"
-        }}
-    ]
-    }}
-
-
-    **避けるべき分析 (重要！)**
-    - 「オンラインが好き」「情報収集」「コミュニティ活動」等のReddit利用者なら誰でも当てはまる分析
-    - 「高性能パソコン」「ヘッドフォン」「書籍」等のネットユーザーなら欲しそうな汎用商品
-    - 表面的な分析や、誰にでも当てはまりそうなプレゼント提案
-    
-    **Amazon検索キーワードの指定ルール**
-    以下のように、amazon_keywordsには「実際に購入可能な具体的な検索ワード」を記載してください：
-    - プレゼント名が抽象的であっても、amazon_keywords は具体的にしてください。
-    - 必ず「Amazonの検索欄に直接入力して商品が出てくる形式」のキーワードにしてください。
-    - 3〜5語以内で、カテゴリ名や商品名、ブランド名などを含めてください。
-    - 特定のブランドや型番が投稿に含まれている場合は、それを優先してください。
-    - 以下は変換例です（誤→正）：
-    - 誤：「創作活動支援ツール」 → 正：「ペンタブレット」「液晶タブレット」
-    - 誤：「プログラミング学習環境」 → 正：「Python 入門書」「プログラミング本」
-    - 誤：「アウトドア体験ギフト」 → 正：「キャンプ用品 セット」「登山用バックパック」
-    - 誤：「健康管理システム」 → 正：「スマートウォッチ」「体組成計」
-    - 誤：「音楽制作環境」 → 正：「モニターヘッドホン」「オーディオインターフェース」
+async def _process_chat_analysis(parsed_chat: str, target_person: str, additional_info_dict: dict, platform: str):
     """
+    チャット解析結果からギフト推薦を生成する共通処理
+    
+    Args:
+        parsed_chat: 解析済みチャットテキスト
+        target_person: 分析対象者名
+        additional_info_dict: 追加情報辞書
+        platform: "LINE" または "WhatsApp"
+    
+    Returns:
+        ギフト推薦結果
+    """
+    reddit_posts = [{"body": parsed_chat, "title": f"{platform} Chat with {target_person}"}]
+    return await gift_service.generate_recommendations(
+        reddit_posts, target_person, additional_info_dict
+    )
+
+def _build_additional_info_dict(request) -> dict:
+    """
+    リクエストから追加情報辞書を構築する共通関数
+    
+    Args:
+        request: LINEまたはWhatsAppチャット解析リクエスト
+    
+    Returns:
+        追加情報辞書
+    """
+    return {
+        "min_budget": request.min_budget,
+        "max_budget": request.max_budget,
+        "relationship": request.relationship,
+        "gender": request.gender,
+        "age": request.age,
+        "occasion": request.occasion,
+        "additional_info": request.additional_info
+    }
+
+def _handle_chat_error(error: ValueError, chat_type: str) -> HTTPException:
+    """
+    チャット解析エラーを統一処理する関数
+    
+    Args:
+        error: 発生したValueError
+        chat_type: "LINE" または "WhatsApp"
+    
+    Returns:
+        適切なメッセージを持つHTTPException
+    """
+    error_message = str(error)
+    
+    if "TARGET_SELECTION_REQUIRED:" in error_message:
+        return HTTPException(status_code=400, detail=error_message)
+    
+    elif "グループ" in error_message:
+        hint_message = (
+            "• 必ず一対一の個人トークファイルをアップロードしてください\n"
+            "• グループトークには対応していません"
+        )
+        return HTTPException(status_code=400, detail=f"📄 {error_message}\n\n💡 ヒント:\n{hint_message}")
+    
+    elif "特定できませんでした" in error_message:
+        hint_message = (
+            "• 十分な会話内容があることを確認してください\n"
+            "• 一対一のチャットファイルかどうか確認してください\n"
+            "• ファイルが正しくアップロードされているか確認してください"
+        )
+        return HTTPException(status_code=400, detail=f"📄 {error_message}\n\n💡 チャット内容の確認:\n{hint_message}")
+    
+    else:
+        return HTTPException(status_code=400, detail=error_message)
+
+def _extract_target_from_header(lines: list[str], chat_type: str) -> tuple[str | None, list[str]]:
+    """
+    チャットファイルのヘッダーから分析対象者を抽出する共通関数
+    
+    Args:
+        lines: チャットファイルの行リスト
+        chat_type: "line" または "whatsapp"
+    
+    Returns:
+        tuple: (分析対象者名, 残りの行リスト)
+    """
+    target_person = None
+    remaining_lines = lines.copy()
+    
+    for i, line in enumerate(lines[:10]):
+        if line.startswith('分析対象: '):
+            target_name = line.replace('分析対象: ', '').strip()
+            if target_name and target_name != 'EXTRACT_FROM_CONTENT':
+                target_person = target_name
+                remaining_lines.pop(i)
+                break
+        elif chat_type == "line":
+            if 'Chat history with' in line:
+                match = re.search(r'Chat history with (.+)', line)
+                if match:
+                    target_person = match.group(1).strip()
+                    break
+            elif line.startswith('[LINE]') and line.endswith('.txt'):
+                match = re.search(r'\[LINE\](.+)\.txt', line)
+                if match:
+                    target_person = match.group(1).strip()
+                    break
+    
+    return target_person, remaining_lines
+
+def _determine_target_person(target_person: str | None, speakers: set[str]) -> str:
+    """
+    分析対象者を決定する共通ロジック
+    
+    Args:
+        target_person: ヘッダーから抽出された対象者名
+        speakers: チャット参加者のセット
+    
+    Returns:
+        確定した分析対象者名
+    
+    Raises:
+        ValueError: グループチャット検出、選択が必要、または対象者が見つからない場合
+    """
+    if not target_person:
+        if len(speakers) > 2:
+            raise ValueError("グループトークは対応していません。一対一の個人トークのみアップロードしてください。")
+        
+        if len(speakers) == 2:
+            speakers_list = list(speakers)
+            raise ValueError(f"TARGET_SELECTION_REQUIRED:{speakers_list[0]}|{speakers_list[1]}")
+        elif len(speakers) == 1:
+            target_person = list(speakers)[0]
+        else:
+            raise ValueError("チャット内容から分析対象者を特定できませんでした。チャット内容に十分な会話があることを確認してください。")
+    else:
+        # 明示的に指定された対象者の場合、speakersに含まれているかチェック
+        if target_person != 'EXTRACT_FROM_CONTENT':
+            if target_person in speakers:
+                # 対象者が見つかった場合はそのまま返す（再選択を求めない）
+                return target_person
+            else:
+                raise ValueError(f"指定された分析対象者 '{target_person}' がチャット内に見つかりませんでした。")
+        else:
+            # EXTRACT_FROM_CONTENTの場合のみ選択を求める
+            if len(speakers) == 2:
+                speakers_list = list(speakers)
+                raise ValueError(f"TARGET_SELECTION_REQUIRED:{speakers_list[0]}|{speakers_list[1]}")
+    
+    return target_person or "分析対象者"
+
+def _extract_target_messages(parsed_messages: list[str], target_person: str) -> str:
+    """
+    分析対象者のメッセージのみを抽出する共通関数
+    
+    Args:
+        parsed_messages: 解析済みメッセージリスト
+        target_person: 分析対象者名
+    
+    Returns:
+        分析用テキスト
+    """
+    target_messages = []
+    for msg in parsed_messages:
+        if target_person and msg.startswith(f"{target_person}:"):
+            content = msg[len(f"{target_person}:"):].strip()
+            target_messages.append(content)
+    
+    return "\n".join(target_messages) if target_messages else "\n".join(parsed_messages)
+
+def parse_line_chat(chat_content: str) -> tuple[str, str]:
+    """
+    LINEチャット履歴を解析して、分析対象者と分析用テキストを特定
+    
+    Args:
+        chat_content: LINEチャット履歴の生テキスト
+    
+    Returns:
+        tuple: (分析対象者名, 分析用に整形されたテキスト)
+    """
+    lines = chat_content.strip().split('\n')
+    target_person, lines = _extract_target_from_header(lines, "line")
+    
+    parsed_messages = []
+    speakers = set()
+    
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+            
+        # 時刻パターンを検出（より多様な形式に対応）
+        time_patterns = [
+            r'^\d{1,2}:\d{2}\t(.+?)\t(.+)$',  # スマホ形式（タブ区切り）
+            r'^\d{1,2}:\d{2}\s+(.+?)\s+(.+)$',  # PC形式（スペース区切り）
+            r'^\d{4}/\d{2}/\d/d\s+\d{1,2}:\d{2}\t(.+?)\t(.+)$',  # 日付付き形式
+            r'^(.+?)\s+\d{1,2}:\d{2}\s+(.+)$',  # 名前-時刻-メッセージ形式
+            # 汎用パターンを削除 - 誤認識を防ぐため
+            # r'^(.+?)[\t\s]+(.+)$'  # 汎用的な名前-メッセージ形式（最後の手段）
+        ]
+        
+        message_found = False
+        for i, pattern in enumerate(time_patterns):
+            match = re.match(pattern, line)
+            if match:
+                sender = match.group(1).strip()
+                content = match.group(2).strip()
+                
+                # システムメッセージや無効な発話者を除外
+                system_messages = [
+                    'Photos', 'Videos', 'Audio', 'Message', 'Missed call', 'Canceled',
+                    'Saved on', 'Chat history with', 'LINE', 'WhatsApp',
+                    'Stickers', 'Location'
+                ]
+                
+                # コンテンツベースのシステムメッセージ検出
+                system_content_patterns = [
+                    'unsent a message',
+                    r'^\d{2}:\d{2}$',  # 時刻のみ
+                    r'^Photos?$',
+                    r'^Videos?$', 
+                    r'^Audio$',
+                    r'^Stickers?$'
+                ]
+                
+                # 基本的な送信者名の検証
+                if (re.search(r'\d{1,2}:\d{2}', sender) or 
+                    len(sender) < 2 or len(sender) > 50 or
+                    sender.isdigit() or
+                    re.match(r'^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}', sender) or
+                    '参加しました' in sender or '退出しました' in sender or
+                    'グループ名' in sender or 'アルバム' in sender):
+                    continue
+                
+                # 全パターンでシステムメッセージをチェック
+                if sender in system_messages:
+                    continue
+                
+                # コンテンツベースのシステムメッセージをチェック
+                is_system_content = False
+                for pattern in system_content_patterns:
+                    if re.search(pattern, content):
+                        is_system_content = True
+                        break
+                if is_system_content:
+                    continue
+                
+                # メタデータ行や写真等のタグは除外
+                if (content.startswith('[') and content.endswith(']') or
+                    content.lower().startswith('photo')):
+                    continue
+                    
+                speakers.add(sender)
+                parsed_messages.append(f"{sender}: {content}")
+                message_found = True
+                break
+        
+        # 除外すべき行のパターン
+        if not message_found:
+            if (re.match(r'^\d{4}\.\d{2}\.\d{2}', line) or
+                'Saved on:' in line or 
+                'Chat history with' in line or
+                line.startswith('分析対象: ') or
+                line.startswith('﻿')):
+                continue
+                
+            # 継続メッセージとして処理
+            if parsed_messages:
+                parsed_messages[-1] += " " + line
+    
+    # デバッグ情報を一時的に出力
+    print(f"DEBUG: LINE speakers detected: {speakers}")
+    print(f"DEBUG: Number of speakers: {len(speakers)}")
+    print(f"DEBUG: Parsed messages count: {len(parsed_messages)}")
+    if len(speakers) > 2:
+        print(f"WARNING: Detected {len(speakers)} speakers: {list(speakers)}")
+        print("DEBUG: First few parsed messages:")
+        for i, msg in enumerate(parsed_messages[:10]):
+            print(f"  {i+1}: {msg}")
+        print("DEBUG: Original lines that were processed:")
+        for i, line in enumerate(lines[:20]):
+            print(f"  Line {i+1}: '{line.strip()}'")
+    
+    # 話者数が異常に多い場合の追加チェック
+    if len(speakers) > 5:
+        print(f"ERROR: Too many speakers detected ({len(speakers)}). This suggests parsing errors.")
+        print(f"Speakers: {list(speakers)}")
+        # 明らかに解析エラーの場合はパーサーを厳格化
+        speakers = {s for s in speakers if len(s) >= 2 and len(s) <= 20 and not s.isdigit()}
+    
+    target_person = _determine_target_person(target_person, speakers)
+    analysis_text = _extract_target_messages(parsed_messages, target_person)
+    
+    return target_person, analysis_text
+
+def parse_whatsapp_chat(chat_content: str) -> tuple[str, str]:
+    """
+    WhatsAppチャット履歴を解析して、分析対象者と分析用テキストを特定
+    
+    Args:
+        chat_content: WhatsAppチャット履歴の生テキスト
+    
+    Returns:
+        tuple: (分析対象者名, 分析用に整形されたテキスト)
+    """
+    lines = chat_content.strip().split('\n')
+    target_person, lines = _extract_target_from_header(lines, "whatsapp")
+    
+    parsed_messages = []
+    speakers = set()
+    
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+            
+        # WhatsApp時刻パターンを検出
+        time_patterns = [
+            r'^\[[\d/,:\s\u202f\u00a0APM]+\]\s*([^~]+?):\s*(.+)$',  # PC形式
+            r'^[\d/,:\s\u202f\u00a0-]+\s*-\s*([^~]+?):\s*(.+)$',   # スマホ形式
+        ]
+        
+        message_found = False
+        for pattern in time_patterns:
+            match = re.match(pattern, line)
+            if match:
+                sender = match.group(1).strip()
+                content = match.group(2).strip()
+                
+                # システムメッセージや無効な発話者を除外
+                system_messages = [
+                    'Photos', 'Videos', 'Audio', 'Message', 'Missed call', 'Canceled',
+                    'Saved on', 'Chat history with', 'LINE', 'WhatsApp',
+                    'Stickers', 'Location'
+                ]
+                
+                # コンテンツベースのシステムメッセージ検出
+                system_content_patterns = [
+                    'unsent a message',
+                    r'^\d{2}:\d{2}$',  # 時刻のみ
+                    r'^Photos?$',
+                    r'^Videos?$', 
+                    r'^Audio$',
+                    r'^Stickers?$'
+                ]
+                
+                # 発話者がシステムメッセージかチェック
+                if sender in system_messages:
+                    continue
+                
+                # コンテンツベースのシステムメッセージをチェック
+                is_system_content = False
+                for sys_pattern in system_content_patterns:
+                    if re.search(sys_pattern, content):
+                        is_system_content = True
+                        break
+                if is_system_content:
+                    continue
+                
+                # WhatsApp固有のシステムメッセージや不要なメッセージは除外
+                if ('end-to-end encrypted' in content.lower() or 
+                    content.startswith('\u200e') or
+                    content.lower().startswith('<media omitted>') or
+                    content.lower().startswith('messages and calls are end-to-end encrypted') or
+                    'this message was deleted' in content.lower() or
+                    content.strip() == ''):
+                    continue
+                    
+                speakers.add(sender)
+                parsed_messages.append(f"{sender}: {content}")
+                message_found = True
+                break
+        
+        # 除外すべき行のパターン
+        if not message_found:
+            if (line.startswith('分析対象: ') or
+                'Messages and calls are end-to-end encrypted' in line):
+                continue
+                
+            # 継続メッセージとして処理
+            if parsed_messages:
+                parsed_messages[-1] += " " + line
+    
+    target_person = _determine_target_person(target_person, speakers)
+    analysis_text = _extract_target_messages(parsed_messages, target_person)
+    
+    return target_person, analysis_text
+
+@app.post("/analyze-line")
+async def analyze_line_chat(request: LineChatAnalysisRequest):
+    """
+    LINEチャット履歴を分析してギフト推薦を生成
+    
+    Args:
+        request: LINEチャット分析リクエスト
+    
+    Returns:
+        ユーザープロフィール分析とギフト推薦
+    """
+    if not request.chat_content.strip():
+        raise HTTPException(status_code=400, detail="チャット履歴が必要です")
+    
+    additional_info_dict = _build_additional_info_dict(request)
     
     try:
-        print(f"🤖 Sending request to Gemini API...")
-        response = model.generate_content(prompt)
-        print(f"✅ Received response from Gemini API")
+        # 1. LINEチャット履歴を解析
+        target_person, parsed_chat = parse_line_chat(request.chat_content)
         
-        if not response or not hasattr(response, 'text'):
-            print(f"❌ Invalid response from Gemini API: {response}")
-            raise Exception("Invalid response from Gemini API")
+        if not parsed_chat.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="有効なチャット履歴を解析できませんでした。ファイル形式を確認してください。"
+            )
         
-        response_text = response.text.strip()
-        print(f"📝 Raw response length: {len(response_text)} characters")
-        print(f"📝 Raw response start: {response_text[:200]}...")
+        # チャット履歴をReddit投稿形式に変換してギフト推薦を生成
+        recommendations = await _process_chat_analysis(
+            parsed_chat, target_person, additional_info_dict, "LINE"
+        )
         
-        if response_text.startswith("```json"):
-            response_text = response_text[7:]
-        if response_text.endswith("```"):
-            response_text = response_text[:-3]
+        return recommendations
         
-        print(f"🔧 Cleaned response length: {len(response_text)} characters")
-        
-        result = json.loads(response_text)
-        print(f"✅ Successfully parsed JSON response")
-        print(f"📊 Response keys: {list(result.keys())}")
-        
-        # 各ギフト提案にAmazon, 楽天検索リンクを追加
-        for gift in result.get("gift_recommendations", []):
-            # AIが生成したamazon_keywordsを優先使用、なければフォールバック
-            amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
-            rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
-            gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
-            gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
-        
-        print(f"🎁 Generated {len(result.get('gift_recommendations', []))} recommendations")
-        return result
-        
+    except HTTPException:
+        # HTTPExceptionはそのまま再発生
+        raise
+    except ValueError as e:
+        # ファイル解析やターゲット選択に関するエラー
+        error_message = str(e)
+        if "TARGET_SELECTION_REQUIRED:" in error_message:
+            # ターゲット選択が必要な場合
+            raise HTTPException(status_code=400, detail=error_message)
+        elif "グループトーク" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 ヒント:\n• 必ず一対一の個人トークファイルをアップロードしてください\n• グループトークには対応していません")
+        elif "特定できませんでした" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 チャット内容の確認:\n• 十分な会話内容があることを確認してください\n• 一対一のチャットファイルかどうか確認してください\n• ファイルが正しくアップロードされているか確認してください")
+        else:
+            raise HTTPException(status_code=400, detail=error_message)
     except Exception as e:
-        # レート制限エラーの場合は再試行
-        if "429" in str(e) or "quota" in str(e).lower():
-            print(f"Rate limit hit, waiting 10 seconds before retry...")
-            await asyncio.sleep(10)
-            try:
-                response = model.generate_content(prompt)
-                response_text = response.text.strip()
-                if response_text.startswith("```json"):
-                    response_text = response_text[7:]
-                if response_text.endswith("```"):
-                    response_text = response_text[:-3]
-                result = json.loads(response_text)
-                
-                # 再試行成功時もAmazon, 楽天リンクを追加
-                for gift in result.get("gift_recommendations", []):
-                    amazon_search_keywords = gift.get("amazon_keywords", gift["name"])
-                    rakuten_search_keywords = gift.get("rakuten_keywords", gift["name"])
-                    gift["amazon_link"] = generate_amazon_search_url(amazon_search_keywords)
-                    gift["rakuten_link"] = generate_rakuten_search_url(rakuten_search_keywords)
-                
-                return result
-            except:
-                pass  # フォールバック処理へ
+        # 予期しないエラー
+        print(f"Unexpected error during LINE chat analysis: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="チャット分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
+        )
+
+@app.post("/analyze-whatsapp")
+async def analyze_whatsapp_chat(request: WhatsAppChatAnalysisRequest):
+    """
+    WhatsAppチャット履歴を分析してギフト推薦を生成
+    
+    Args:
+        request: WhatsAppチャット分析リクエスト
+    
+    Returns:
+        ユーザープロフィール分析とギフト推薦
+    """
+    if not request.chat_content.strip():
+        raise HTTPException(status_code=400, detail="チャット履歴が必要です")
+    
+    additional_info_dict = _build_additional_info_dict(request)
+    
+    try:
+        # 1. WhatsAppチャット履歴を解析
+        target_person, parsed_chat = parse_whatsapp_chat(request.chat_content)
         
-        # JSON解析エラーまたはその他のエラーの場合
-        print(f"AI generation error, using fallback: {str(e)}")
+        if not parsed_chat.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="有効なチャット履歴を解析できませんでした。ファイル形式を確認してください。"
+            )
         
-        # フォールバック処理
-        return create_fallback_result()
+        # チャット履歴をReddit投稿形式に変換してギフト推薦を生成
+        recommendations = await _process_chat_analysis(
+            parsed_chat, target_person, additional_info_dict, "WhatsApp"
+        )
+        
+        return recommendations
+        
+    except HTTPException:
+        # HTTPExceptionはそのまま再発生
+        raise
+    except ValueError as e:
+        # ファイル解析やターゲット選択に関するエラー
+        error_message = str(e)
+        if "TARGET_SELECTION_REQUIRED:" in error_message:
+            # ターゲット選択が必要な場合
+            raise HTTPException(status_code=400, detail=error_message)
+        elif "グループチャット" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 ヒント:\n• 必ず一対一のプライベートチャットファイルをアップロードしてください\n• グループチャットには対応していません")
+        elif "特定できませんでした" in error_message:
+            raise HTTPException(status_code=400, detail="📄 " + error_message + "\n\n💡 チャット内容の確認:\n• 十分な会話内容があることを確認してください\n• 一対一のチャットファイルかどうか確認してください\n• ファイルが正しくアップロードされているか確認してください")
+        else:
+            raise HTTPException(status_code=400, detail=error_message)
+    except Exception as e:
+        # 予期しないエラー
+        print(f"Unexpected error during WhatsApp chat analysis: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail="チャット分析中に問題が発生しました。しばらく時間をおいてから再度お試しください。"
+        )
 
 if __name__ == "__main__":
     import uvicorn
