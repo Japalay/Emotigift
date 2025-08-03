@@ -20,6 +20,7 @@ interface UserFormProps {
   setMinBudget: (value: string) => void;
   maxBudget: string;
   setMaxBudget: (value: string) => void;
+  handleBudgetRangeSelect: (range: string) => void;
   relationship: string;
   setRelationship: (value: string) => void;
   gender: string;
@@ -56,6 +57,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
   setMinBudget,
   maxBudget,
   setMaxBudget,
+  handleBudgetRangeSelect,
   relationship,
   setRelationship,
   gender,
@@ -74,44 +76,16 @@ const UserFormComponent: React.FC<UserFormProps> = ({
 }) => {
   // 予算ボタンのクラス名を生成（メモ化）
   const getBudgetButtonClass = useCallback((range: string) => {
-    const baseClasses = 'px-6 py-3 rounded-xl font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed';
-    const activeClasses = 'bg-gradient-to-r from-rose-400 to-orange-400 text-white shadow-lg transform scale-105';
-    const inactiveClasses = 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200';
+    const baseClasses = 'px-4 py-3 rounded-xl font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed min-w-[160px] flex-1';
+    const activeClasses = 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-xl border-2 border-rose-400 transform scale-105 ring-2 ring-rose-300';
+    const inactiveClasses = 'bg-white text-rose-700 hover:bg-rose-50 border-2 border-rose-200 hover:border-rose-300 shadow-md hover:shadow-lg';
     
     return `${baseClasses} ${budgetRange === range ? activeClasses : inactiveClasses}`;
   }, [budgetRange]);
 
-  // 予算タブ選択時の処理
-  const handleBudgetRangeSelect = (range: string) => {
-    setBudgetRange(range);
-    switch (range) {
-      case 'プチギフト':
-        setMinBudget('1000');
-        setMaxBudget('5000');
-        break;
-      case '一般的':
-        setMinBudget('5000');
-        setMaxBudget('15000');
-        break;
-      case '特別な関係':
-        setMinBudget('15000');
-        setMaxBudget('50000');
-        break;
-      default:
-        break;
-    }
-  };
+  // 予算タブ選択時の処理はpropsから受け取った関数を使用
 
-  // 予算入力フィールド変更時の処理
-  const handleMinBudgetChange = (value: string) => {
-    setMinBudget(value);
-    setBudgetRange(''); // カスタム入力時はタブ選択を解除
-  };
-
-  const handleMaxBudgetChange = (value: string) => {
-    setMaxBudget(value);
-    setBudgetRange(''); // カスタム入力時はタブ選択を解除
-  };
+  // 予算入力フィールド変更時の処理もpropsから受け取った関数を使用
 
   // ファイル名解析処理もChatUploadコンポーネントに移行済み
 
@@ -121,9 +95,9 @@ const UserFormComponent: React.FC<UserFormProps> = ({
 
   // 分析タイプボタンのクラス名を生成
   const getAnalysisTypeButtonClass = useCallback((type: 'reddit' | 'line' | 'whatsapp') => {
-    const baseClasses = 'px-6 py-3 rounded-xl font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed text-base';
-    const activeClasses = 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-lg transform scale-105';
-    const inactiveClasses = 'bg-white text-rose-700 hover:bg-rose-50 border-2 border-rose-200 hover:border-rose-300';
+    const baseClasses = 'px-6 py-3 rounded-xl font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed text-base';
+    const activeClasses = 'bg-gradient-to-r from-rose-500 to-orange-500 text-white shadow-xl border-2 border-rose-400 transform scale-105 ring-2 ring-rose-300';
+    const inactiveClasses = 'bg-white text-rose-700 hover:bg-rose-50 border-2 border-rose-200 hover:border-rose-300 shadow-md hover:shadow-lg';
     
     return `${baseClasses} ${analysisType === type ? activeClasses : inactiveClasses}`;
   }, [analysisType]);
@@ -239,30 +213,63 @@ const UserFormComponent: React.FC<UserFormProps> = ({
           <small>※ 直接入力するとプリセット選択は解除されます</small>
         </p>
         
-        <div className="flex flex-wrap gap-4 mb-6">
+        <div className="flex flex-col sm:flex-row gap-4 mb-6">
           <button
             type="button"
             className={getBudgetButtonClass('プチギフト')}
             onClick={() => handleBudgetRangeSelect('プチギフト')}
             disabled={loading}
           >
-            プチギフト
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center">
+                <span className="text-lg mr-2">🎁</span>
+                <div className="text-left">
+                  <div>プチギフト</div>
+                  <div className="text-xs opacity-80">1,000円〜5,000円</div>
+                </div>
+              </div>
+              {budgetRange === 'プチギフト' && (
+                <span className="text-lg ml-2">✓</span>
+              )}
+            </div>
           </button>
           <button
             type="button"
-            className={getBudgetButtonClass('一般的')}
-            onClick={() => handleBudgetRangeSelect('一般的')}
+            className={getBudgetButtonClass('一般的なギフト')}
+            onClick={() => handleBudgetRangeSelect('一般的なギフト')}
             disabled={loading}
           >
-            一般的
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center">
+                <span className="text-lg mr-2">💝</span>
+                <div className="text-left">
+                  <div>一般的なギフト</div>
+                  <div className="text-xs opacity-80">5,000円〜15,000円</div>
+                </div>
+              </div>
+              {budgetRange === '一般的なギフト' && (
+                <span className="text-lg ml-2">✓</span>
+              )}
+            </div>
           </button>
           <button
             type="button"
-            className={getBudgetButtonClass('特別な関係')}
-            onClick={() => handleBudgetRangeSelect('特別な関係')}
+            className={getBudgetButtonClass('特別なギフト')}
+            onClick={() => handleBudgetRangeSelect('特別なギフト')}
             disabled={loading}
           >
-            特別な関係
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center">
+                <span className="text-lg mr-2">💎</span>
+                <div className="text-left">
+                  <div>特別なギフト</div>
+                  <div className="text-xs opacity-80">15,000円〜50,000円</div>
+                </div>
+              </div>
+              {budgetRange === '特別なギフト' && (
+                <span className="text-lg ml-2">✓</span>
+              )}
+            </div>
           </button>
         </div>
 
@@ -274,7 +281,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
             <input
               type="number"
               value={minBudget}
-              onChange={(e) => handleMinBudgetChange(e.target.value)}
+              onChange={(e) => setMinBudget(e.target.value)}
               className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
               placeholder="1000"
               min="0"
@@ -288,7 +295,7 @@ const UserFormComponent: React.FC<UserFormProps> = ({
             <input
               type="number"
               value={maxBudget}
-              onChange={(e) => handleMaxBudgetChange(e.target.value)}
+              onChange={(e) => setMaxBudget(e.target.value)}
               className="w-full px-4 py-3 border-2 border-rose-200 rounded-xl focus:border-rose-400 focus:outline-none transition-colors disabled:bg-rose-50"
               placeholder="30000"
               min="0"
@@ -417,9 +424,9 @@ const UserFormComponent: React.FC<UserFormProps> = ({
       <button
         type="submit"
         disabled={loading || !!getButtonDisabledReason()}
-        className="w-full py-4 rounded-xl font-semibold text-white bg-gradient-to-r from-rose-400 to-orange-400 hover:from-rose-500 hover:to-orange-500 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg"
+        className="w-full py-4 rounded-xl font-bold text-lg text-white bg-gradient-to-r from-rose-500 to-orange-500 hover:from-rose-600 hover:to-orange-600 disabled:from-gray-400 disabled:to-gray-500 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] shadow-xl hover:shadow-2xl border-2 border-rose-400 hover:border-rose-500 disabled:border-gray-400"
       >
-        {loading ? '分析中...' : 'AIプレゼント分析を開始'}
+        {loading ? '🤖 分析中...' : '✨ AIプレゼント分析を開始'}
       </button>
 
       {getButtonDisabledReason() && !loading && (

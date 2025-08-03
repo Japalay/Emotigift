@@ -67,6 +67,31 @@ export default function App() {
     setTimeout(() => validateBudget(minBudget, value), 100);
   };
 
+  // 予算範囲選択時の処理
+  const handleBudgetRangeSelect = (range: string) => {
+    setBudgetRange(range);
+    switch (range) {
+      case 'プチギフト':
+        setMinBudget('1000');
+        setMaxBudget('5000');
+        break;
+      case '一般的なギフト':
+        setMinBudget('5000');
+        setMaxBudget('15000');
+        break;
+      case '特別なギフト':
+        setMinBudget('15000');
+        setMaxBudget('50000');
+        break;
+    }
+    // 予算範囲選択時は予算バリデーションを即座に実行
+    setTimeout(() => {
+      const newMin = range === 'プチギフト' ? '1000' : range === '一般的なギフト' ? '5000' : '15000';
+      const newMax = range === 'プチギフト' ? '5000' : range === '一般的なギフト' ? '15000' : '50000';
+      validateBudget(newMin, newMax);
+    }, 50);
+  };
+
   // 初期化時に予算バリデーションを実行
   useEffect(() => {
     validateBudget(minBudget, maxBudget);
@@ -387,6 +412,7 @@ export default function App() {
             setMinBudget={handleMinBudgetChange}
             maxBudget={maxBudget}
             setMaxBudget={handleMaxBudgetChange}
+            handleBudgetRangeSelect={handleBudgetRangeSelect}
             relationship={relationship}
             setRelationship={setRelationship}
             gender={gender}
